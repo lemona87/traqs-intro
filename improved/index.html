@@ -1,0 +1,4301 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRAQS · 3D 인트로</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&family=Noto+Sans:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   TRAQS 홈페이지 인트로 · 실사풍 3D (WebGL / Three.js)
+   바다(크루즈) → 노을 활주로(항공) → 토스카나 철로(기차) → 입장
+   ============================================================ */
+:root{
+  --navy:#0B1F3A;
+  --gold:#C9A227;
+  --serif:"Optima","Palatino Linotype",Georgia,"Times New Roman",serif;
+  --kr:"Noto Sans KR","Malgun Gothic","맑은 고딕",system-ui,-apple-system,sans-serif;
+  --blk:"Noto Sans KR","Noto Sans","Arial Black","Malgun Gothic",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#05070c;overflow:hidden}
+body{font-family:var(--kr);color:#fff;-webkit-font-smoothing:antialiased}
+
+#app{position:fixed;inset:0;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;
+  filter:saturate(1.26) contrast(1.07) brightness(1.02)}
+
+.vignette{position:absolute;inset:0;pointer-events:none;z-index:12;
+  background:radial-gradient(128% 96% at 50% 46%,transparent 40%,rgba(0,0,0,.62) 100%)}
+#grain{position:absolute;inset:0;pointer-events:none;z-index:13;opacity:.055;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/></filter><rect width='140' height='140' filter='url(%23n)'/></svg>");
+  mix-blend-mode:overlay}
+#bars{position:absolute;inset:0;pointer-events:none;z-index:14;opacity:0;transition:opacity .6s}
+#bars.on{opacity:1}
+#bars b{position:absolute;left:0;right:0;height:7.5%;background:#05070c;display:block}
+#bars b:first-child{top:0}#bars b:last-child{bottom:0}
+
+/* ---------- 자막 ---------- */
+#cap{position:absolute;left:0;right:0;bottom:12.5%;text-align:center;z-index:15;
+  font-family:var(--blk);font-weight:900;letter-spacing:.34em;text-transform:uppercase;
+  font-size:clamp(13px,1.75vw,25px);color:#fff;
+  text-shadow:0 2px 18px rgba(0,0,0,.92),0 0 44px rgba(0,0,0,.6);
+  opacity:0;transition:opacity .5s ease}
+#cap.on{opacity:1}
+#cap small{display:block;margin-top:13px;font-family:var(--blk);font-weight:700;
+  font-size:clamp(10px,1.05vw,14px);letter-spacing:.20em;color:rgba(255,255,255,.74);
+  text-transform:none}
+
+/* ---------- 전환 섬광 ---------- */
+#flash{position:absolute;inset:0;z-index:40;pointer-events:none;background:#fff;opacity:0}
+#flash.go{animation:flashAnim .62s ease-out forwards}
+@keyframes flashAnim{0%{opacity:0}20%{opacity:.8}100%{opacity:0}}
+#fade{position:absolute;inset:0;z-index:39;pointer-events:none;background:#05070c;opacity:0;
+  transition:opacity .55s ease}
+#fade.on{opacity:1}
+
+/* ---------- 시작 화면 ---------- */
+#start{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+  flex-direction:column;gap:30px;background:radial-gradient(70% 70% at 50% 45%,#0d1b2e 0%,#05070c 75%);
+  cursor:pointer;transition:opacity .8s ease}
+#start.hide{opacity:0;pointer-events:none}
+#start .mark{width:min(52vw,420px);opacity:.92}
+#start .wordmark{font-family:var(--serif);font-size:clamp(26px,5vw,58px);letter-spacing:.42em;
+  text-indent:.42em;color:#e6d7ad;margin:-14px 0 -6px}
+#start .go{font-size:clamp(14px,1.7vw,19px);letter-spacing:.22em;
+  color:#f0e6cd;border:1px solid rgba(201,162,39,.55);padding:16px 40px;
+  background:rgba(201,162,39,.06);transition:.35s}
+#start:hover .go,#start:focus-visible .go{background:rgba(201,162,39,.16);border-color:var(--gold);letter-spacing:.28em}
+#start .sub{font-size:12px;letter-spacing:.16em;color:rgba(255,255,255,.34);animation:breathe 3s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.5}50%{opacity:1}}
+#loading{font-size:11px;letter-spacing:.2em;color:rgba(255,255,255,.3)}
+
+/* ---------- HUD ---------- */
+#bar{position:absolute;bottom:0;left:0;right:0;height:2px;background:rgba(255,255,255,.13);z-index:50;opacity:0;transition:opacity .5s}
+#bar.on{opacity:1}
+#barFill{height:100%;width:0;background:linear-gradient(90deg,var(--gold),#fff);box-shadow:0 0 12px rgba(201,162,39,.8)}
+.btn{position:fixed;font-family:var(--kr);font-size:12px;letter-spacing:.14em;
+  color:rgba(255,255,255,.72);background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.22);
+  padding:9px 16px;cursor:pointer;backdrop-filter:blur(4px);transition:.25s;z-index:55}
+.btn:hover,.btn:focus-visible{color:#fff;border-color:rgba(255,255,255,.6);background:rgba(0,0,0,.52);outline:none}
+#skip{right:22px;bottom:24px}
+#mute{right:22px;top:22px;min-width:46px;text-align:center}
+#quality{left:22px;top:22px}
+
+/* ---------- 장면 4 · 입장 (DOM) ---------- */
+#s4{position:absolute;inset:0;z-index:30;display:none;
+  background:linear-gradient(160deg,#fbf9f4 0%,#f1ece1 55%,#e8e2d4 100%);color:var(--navy)}
+#s4.on{display:flex;align-items:center;justify-content:center}
+#s4 .trio{position:absolute;display:flex;align-items:center;gap:clamp(24px,5vw,76px);
+  animation:trioIn 1.25s ease forwards}
+@keyframes trioIn{0%{gap:15vw;opacity:0}18%{opacity:1}48%{opacity:1}72%,100%{opacity:0;gap:0}}
+#s4 .trio svg{width:clamp(66px,12vw,150px);height:auto;stroke:var(--navy);fill:none;
+  stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;
+  stroke-dasharray:460;stroke-dashoffset:460;animation:draw .9s ease forwards}
+#s4 .trio svg:nth-child(2){animation-delay:.14s}
+#s4 .trio svg:nth-child(3){animation-delay:.28s}
+@keyframes draw{to{stroke-dashoffset:0}}
+#s4 .brand{position:absolute;text-align:center;opacity:0;animation:brandIn 0.85s ease 0.30s forwards}
+@keyframes brandIn{0%{opacity:0;transform:translateY(14px) scale(.97)}100%{opacity:1;transform:none}}
+#s4 .rule{width:64px;height:1px;background:var(--gold);margin:0 auto 22px}
+#s4 h1{margin:0;font-family:var(--serif);font-weight:400;
+  font-size:clamp(38px,7.6vw,104px);letter-spacing:.3em;
+  text-indent:.3em;line-height:1;color:var(--navy);
+  /* 햇빛이 T 에서 S 로 훑고 지나가는 반짝임 */
+  background:linear-gradient(102deg,
+    #0B1F3A 0%, #0B1F3A 26%,
+    #8a6f27 37%, #C9A227 44%, #FFF6DC 50%, #C9A227 56%, #8a6f27 63%,
+    #0B1F3A 74%, #0B1F3A 100%);
+  background-size:300% 100%; background-position:120% 0;
+  -webkit-background-clip:text; background-clip:text;
+  -webkit-text-fill-color:transparent;
+  animation:shineSweep 2.2s cubic-bezier(.34,0,.30,1) 1.15s both}
+@keyframes shineSweep{
+  0%{background-position:120% 0;  filter:drop-shadow(0 0 0 rgba(201,162,39,0))}
+  45%{filter:drop-shadow(0 0 20px rgba(255,226,150,.6))}
+  100%{background-position:-30% 0;filter:drop-shadow(0 0 0 rgba(201,162,39,0))}
+}
+/* 구형 브라우저: 반짝임 없이 네이비 글자로 보이게 */
+@supports not ((-webkit-background-clip:text) or (background-clip:text)){
+  #s4 h1{background:none;-webkit-text-fill-color:var(--navy);color:var(--navy);animation:none}
+}
+#s4 .en{margin:24px 0 0;font-family:var(--blk);font-weight:700;
+  font-size:clamp(11px,1.35vw,17px);letter-spacing:.16em;color:#8a6f27}
+#s4 .kr2{margin:13px 0 0;font-family:var(--blk);font-weight:700;
+  font-size:clamp(11px,1.2vw,14px);letter-spacing:.06em;color:#5f6874}
+#enter{margin-top:clamp(26px,5vh,54px);cursor:pointer;font-family:var(--blk);font-weight:900;
+  font-size:clamp(13px,1.5vw,16px);letter-spacing:.26em;color:#6b5518;
+  background:linear-gradient(#fdf7e6,#f3e6c3);border:1px solid rgba(201,162,39,.7);
+  padding:16px 46px;transition:.3s;opacity:0;animation:brandIn 1s ease 3.35s forwards}
+#enter:hover,#enter:focus-visible{background:linear-gradient(#fffdf6,#f7ecd0);
+  letter-spacing:.32em;box-shadow:0 8px 26px rgba(201,162,39,.28);outline:none}
+#note{position:absolute;left:0;right:0;bottom:5%;text-align:center;font-size:12px;
+  letter-spacing:.1em;color:#8d939c;opacity:0;transition:opacity .4s}
+#note.on{opacity:1}
+#fallback{position:absolute;inset:0;z-index:70;display:none;align-items:center;justify-content:center;
+  flex-direction:column;gap:18px;background:#05070c;text-align:center;padding:8vw}
+#fallback.on{display:flex}
+#fallback p{max-width:560px;line-height:1.9;font-size:14px;color:rgba(255,255,255,.7);letter-spacing:.04em}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <div class="vignette"></div>
+  <div id="grain"></div>
+  <div id="bars"><b></b><b></b></div>
+  <div id="cap"></div>
+  <div id="fade"></div>
+  <div id="flash"></div>
+  <div id="bar"><div id="barFill"></div></div>
+
+  <button id="quality" class="btn">화질 · 높음</button>
+  <button id="mute" class="btn" aria-label="소리 끄기">♪ ON</button>
+  <button id="skip" class="btn">건너뛰기 ▸</button>
+
+  <!-- 장면 4 · 입장 -->
+  <section id="s4">
+    <div class="trio">
+      <svg viewBox="0 0 120 60"><path d="M8 40h96l-10 12H18zM22 40V22h58v18M34 22V12h30v10M46 12V4M46 4h12"/></svg>
+      <svg viewBox="0 0 120 60"><path d="M6 34l12-6 34-3h40l16 6-16 6H52l-34-3zM30 25l-8-14h8l14 13M30 39l-8 14h8l14-13M92 28h4"/></svg>
+      <svg viewBox="0 0 120 60"><path d="M28 14h48q8 0 8 8v26H28zM28 22h56M40 28h12v10H40zM64 28h12v10H64zM34 48v6M78 48v6M20 54h72"/></svg>
+    </div>
+    <div class="brand">
+      <div class="rule"></div>
+      <h1>TRAQS</h1>
+      <p class="en">Travel Rate Automation, Quotation &amp; Settlement</p>
+      <p class="kr2">항공 &middot; 크루즈 &middot; 철도 통합 운임 데이터 기반 여행사 견적&middot;정산 자동화 플랫폼</p>
+      <button id="enter">홈페이지 입장하기</button>
+    </div>
+    <div id="note">아래 스크립트의 HOME 값에 실제 홈페이지 주소를 넣으면 바로 이어집니다</div>
+  </section>
+
+  <div id="start" role="button" tabindex="0" aria-label="인트로 재생 시작">
+    <svg class="mark" viewBox="0 0 420 60" aria-hidden="true">
+      <line x1="0" y1="30" x2="152" y2="30" stroke="rgba(201,162,39,.45)" stroke-width="1"/>
+      <line x1="268" y1="30" x2="420" y2="30" stroke="rgba(201,162,39,.45)" stroke-width="1"/>
+      <g fill="none" stroke="#C9A227" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M172 36h30l-4 8h-22z"/><path d="M178 36V26h18v10"/>
+        <path d="M208 30l14-6-3 6 3 6z"/>
+        <path d="M232 24h16v13h-16z"/><path d="M234 40h12"/>
+      </g>
+    </svg>
+    <div class="wordmark">TRAQS</div>
+    <div class="go">여행을 시작합니다 &nbsp;▶</div>
+    <div class="sub">화면을 클릭하세요 &middot; 소리가 함께 재생됩니다</div>
+    <div id="loading">3D 엔진 준비 중…</div>
+  </div>
+
+  <div id="fallback">
+    <div class="wordmark" style="font-family:var(--serif);font-size:44px;letter-spacing:.4em;color:#e6d7ad">TRAQS</div>
+    <p>이 인트로는 3D 그래픽(WebGL)을 사용합니다.<br>브라우저가 3D 가속을 지원하지 않거나 Three.js 라이브러리를 불러오지 못했습니다.<br>아래 버튼으로 홈페이지로 이동해 주세요.</p>
+    <button class="btn" style="position:static" id="fbEnter">홈페이지 입장하기 ▸</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   0. 실제 홈페이지 주소 — 여기에 넣으면 "입장하기"가 바로 이동합니다
+   ============================================================ */
+var HOME = '';          // 예: 'https://www.traqs.co.kr'  또는  'home.html'
+
+if (!window.THREE){ document.getElementById('fallback').classList.add('on'); return; }
+
+/* 영상 렌더 모드 — 주소 뒤에 ?render=1 을 붙여 접속하면 켜집니다 */
+var RENDER_MODE = /[?&]render/.test(location.search);
+
+/* ============================================================
+   1. 타임라인 (초)  ─ 각 장면의 시작 시각
+   ============================================================ */
+var T = {
+  s1:  0.0,    // 바다 · 크루즈 (2.5초로 단축)
+  horn:0.55,
+  s2:  2.5,    // 활주로 · 항공
+  s3:  7.1,    // 철로 · 기차 (정면 접근 → 병주 드론샷 → 해안 피날레)
+  s4: 16.4,    // 입장
+  end:20.1
+};
+var TOTAL = T.end;
+
+var cvs   = document.getElementById('gl');
+var capEl = document.getElementById('cap');
+var flashEl = document.getElementById('flash');
+var fadeEl  = document.getElementById('fade');
+var barsEl  = document.getElementById('bars');
+var startEl = document.getElementById('start');
+var loadEl  = document.getElementById('loading');
+var bar = document.getElementById('bar'), barFill = document.getElementById('barFill');
+var skipBtn = document.getElementById('skip'), muteBtn = document.getElementById('mute');
+var qBtn = document.getElementById('quality'), s4El = document.getElementById('s4');
+var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* 카메라 흔들림 세기 · 0 으로 하면 완전히 고정된 삼각대 샷이 됩니다 */
+var SHAKE = 0.30;
+
+/* ============================================================
+   2. 렌더러
+   ============================================================ */
+var renderer;
+try{
+  renderer = new THREE.WebGLRenderer({canvas:cvs, antialias:true, alpha:false,
+    preserveDrawingBuffer:RENDER_MODE, powerPreference:'high-performance'});
+}catch(e){ document.getElementById('fallback').classList.add('on'); return; }
+
+var QUAL = 1;                       // 0 낮음 · 1 높음
+var DPR_CAP = [0.85, 1.5];
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, DPR_CAP[QUAL]));
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.autoClear = true;
+
+function onResize(){
+  if (RENDER_MODE) return;              // 렌더 모드에서는 출력 해상도를 고정한다
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, DPR_CAP[QUAL]));
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  var a = window.innerWidth/window.innerHeight;
+  [camA, camB, camC].forEach(function(c){ if(c){ c.aspect = a; c.updateProjectionMatrix(); } });
+}
+window.addEventListener('resize', onResize);
+
+/* ============================================================
+   3. 공용 · 하늘(스카이돔) 셰이더
+      물리 기반 근사: 천정색↔지평색 그라데이션 + 태양 산란 + 태양 원반
+   ============================================================ */
+var GLSL_NOISE = [
+'float h21(vec2 p){',
+'  vec3 p3 = fract(vec3(p.xyx) * 0.1031);',
+'  p3 += dot(p3, p3.yzx + 33.33);',
+'  return fract((p3.x + p3.y) * p3.z);',
+'}',
+'float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);',
+'  return mix(mix(h21(i), h21(i+vec2(1.0,0.0)), f.x),',
+'             mix(h21(i+vec2(0.0,1.0)), h21(i+vec2(1.0,1.0)), f.x), f.y); }',
+'float fbmA(vec2 p){ float s=0.0, a=0.5, n=0.0;',
+'  for(int i=0;i<4;i++){ s += a*vn(p); n += a; p = p*2.03 + vec2(17.3, 9.1); a *= 0.5; }',
+'  return s/n; }',
+'float fbmB(vec2 p){ float s=0.0, a=0.5, n=0.0;',
+'  for(int i=0;i<3;i++){ s += a*vn(p); n += a; p = p*2.07 + vec2(11.7, 5.3); a *= 0.5; }',
+'  return s/n; }'
+].join('\n');
+
+/* 평면 투영 구름층 — 지평선으로 갈수록 납작해져 원근이 생긴다 */
+var GLSL_CLOUD = [
+'uniform float uCScale, uCCov, uCAmt, uCDrift; uniform vec3 uCDark, uCLit;',
+'vec4 cloudHi(vec3 d, vec3 sd, vec3 sunC){',
+'  if (d.y < 0.018) return vec4(0.0);',
+'  vec2 p = d.xz / max(d.y, 0.038) * uCScale + vec2(uCDrift, uCDrift*0.35);',
+'  float n = fbmA(p);',
+'  float cov = smoothstep(uCCov, uCCov + 0.26, n) * smoothstep(0.018, 0.22, d.y);',
+'  float dens = fbmB(p*2.3 + 4.1);',
+'  float mu = max(dot(d, sd), 0.0);',
+'  vec3 lit = mix(uCLit, uCDark, clamp(dens*1.20, 0.0, 1.0));',
+'  lit += sunC * pow(mu, 9.0) * 0.90;',
+'  lit += sunC * pow(mu, 2.0) * 0.10;',
+'  return vec4(lit, clamp(cov, 0.0, 1.0) * uCAmt);',
+'}',
+'vec4 cloudLo(vec3 d, vec3 sd, vec3 sunC){',
+'  if (d.y < 0.022) return vec4(0.0);',
+'  vec2 p = d.xz / max(d.y, 0.050) * uCScale + vec2(uCDrift, uCDrift*0.35);',
+'  float n = fbmB(p);',
+'  float cov = smoothstep(uCCov - 0.03, uCCov + 0.30, n) * smoothstep(0.022, 0.26, d.y);',
+'  float mu = max(dot(d, sd), 0.0);',
+'  vec3 lit = mix(uCLit, uCDark, clamp(n*1.10, 0.0, 1.0)) + sunC * pow(mu, 9.0) * 0.7;',
+'  return vec4(lit, clamp(cov, 0.0, 1.0) * uCAmt);',
+'}'
+].join('\n');
+
+var SKY_FS = [
+'uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSunC; uniform vec3 uSunDir;',
+'uniform float uGlow; uniform float uSharp; uniform float uDisc; uniform float uGround;',
+'uniform float uStars;',
+'varying vec3 vDir;',
+GLSL_NOISE,
+GLSL_CLOUD,
+'void main(){',
+'  vec3 d = normalize(vDir);',
+'  float h = d.y;',
+'  float t = pow(clamp(h*1.02+0.02,0.0,1.0), 0.42);',
+'  vec3 col = mix(uHor, uZen, t);',
+'  vec3 sd = normalize(uSunDir);',
+'  float mu = max(dot(d, sd), 0.0);',
+'  col += uSunC * pow(mu, uSharp) * uGlow;',
+'  col += uSunC * pow(mu, 5.0) * uGlow * 0.16;',
+'  col += uSunC * pow(mu, 1.7) * uGlow * 0.055;',
+'  if (uStars > 0.001 && h > 0.03){',
+'    vec2 sp = d.xz / max(h, 0.07) * 20.0;',
+'    float sv = h21(floor(sp));',
+'    vec2 fc = fract(sp) - 0.5;',
+'    float dot0 = exp(-dot(fc,fc) * 150.0);',
+'    col += vec3(0.85,0.9,1.0) * smoothstep(0.9955, 1.0, sv) * dot0',
+'           * uStars * smoothstep(0.09, 0.50, h) * (1.0 - smoothstep(0.55, 0.98, mu));',
+'  }',
+'  vec4 cl = cloudHi(d, sd, uSunC);',
+'  col = mix(col, cl.rgb, cl.a);',
+'  float disc = smoothstep(0.99965, 0.99992, mu);',
+'  col += vec3(1.0,0.96,0.88) * disc * uDisc * (1.0 - cl.a*0.88);',
+'  col = mix(col, mix(uHor,vec3(0.06,0.07,0.09),0.55), smoothstep(0.0,-0.09,h)*uGround);',
+'  gl_FragColor = vec4(col, 1.0);',
+'}'].join('\n');
+
+var SKY_VS = [
+'varying vec3 vDir;',
+'void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }'
+].join('\n');
+
+function makeSky(o){
+  var u = {
+    uZen:{value:new THREE.Color(o.zen)}, uHor:{value:new THREE.Color(o.hor)},
+    uSunC:{value:new THREE.Color(o.sunC)}, uSunDir:{value:o.sunDir.clone().normalize()},
+    uGlow:{value:o.glow}, uSharp:{value:o.sharp}, uDisc:{value:o.disc||8.0},
+    uGround:{value:o.ground===undefined?1.0:o.ground},
+    uStars:{value:o.stars||0.0},
+    uCScale:{value:o.cScale||1.6}, uCCov:{value:o.cCov||0.50},
+    uCAmt:{value:o.cAmt===undefined?0.8:o.cAmt}, uCDrift:{value:0.0},
+    uCDark:{value:new THREE.Color(o.cDark||0x33415c)},
+    uCLit:{value:new THREE.Color(o.cLit||0xffffff)}
+  };
+  var m = new THREE.ShaderMaterial({uniforms:u, vertexShader:SKY_VS, fragmentShader:SKY_FS,
+    side:THREE.BackSide, depthWrite:false, fog:false});
+  var mesh = new THREE.Mesh(new THREE.SphereGeometry(8000, 48, 24), m);
+  mesh.frustumCulled = false;
+  mesh.userData.u = u;
+  return mesh;
+}
+
+/* ============================================================
+   4. 캔버스 텍스처 유틸 (외부 이미지 파일 없이 디테일을 만든다)
+   ============================================================ */
+function cnv(w,h){ var c=document.createElement('canvas'); c.width=w; c.height=h; return c; }
+function tex(c, rx, ry){
+  var t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx||1, ry||1);
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  t.encoding = THREE.sRGBEncoding;
+  return t;
+}
+function noiseInto(ctx,w,h,amt,alpha){
+  var img = ctx.getImageData(0,0,w,h), d = img.data;
+  for (var i=0;i<d.length;i+=4){
+    var n = (Math.random()-0.5)*amt;
+    d[i]=Math.max(0,Math.min(255,d[i]+n));
+    d[i+1]=Math.max(0,Math.min(255,d[i+1]+n));
+    d[i+2]=Math.max(0,Math.min(255,d[i+2]+n));
+    if(alpha!==undefined) d[i+3]=alpha;
+  }
+  ctx.putImageData(img,0,0);
+}
+
+/* 부드러운 점 · 구름 스프라이트용 텍스처 (여러 장면에서 공용) */
+function dotTex(){
+  var c = cnv(64,64), x = c.getContext('2d');
+  var g = x.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0,'rgba(255,255,255,1)');
+  g.addColorStop(0.35,'rgba(233,243,252,0.55)');
+  g.addColorStop(1,'rgba(255,255,255,0)');
+  x.fillStyle=g; x.fillRect(0,0,64,64);
+  var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+}
+function cloudTex(){
+  var W=256,H=256,c=cnv(W,H),x=c.getContext('2d');
+  x.clearRect(0,0,W,H);
+  for (var i=0;i<42;i++){
+    var cx=W*0.5+(Math.random()-0.5)*W*0.62, cy=H*0.5+(Math.random()-0.5)*H*0.42;
+    var r=18+Math.random()*54;
+    var g=x.createRadialGradient(cx,cy,0,cx,cy,r);
+    g.addColorStop(0,'rgba(255,255,255,0.30)');
+    g.addColorStop(1,'rgba(255,255,255,0)');
+    x.fillStyle=g; x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.fill();
+  }
+  var t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; return t;
+}
+var cloudT = cloudTex();
+var softT  = dotTex();
+
+/* 갈매기 실루엣 */
+function birdTex(){
+  var c=cnv(64,64), x=c.getContext('2d');
+  x.clearRect(0,0,64,64);
+  x.strokeStyle='rgba(18,26,38,0.95)'; x.lineWidth=4; x.lineCap='round';
+  x.beginPath();
+  x.moveTo(6,38); x.quadraticCurveTo(20,20,32,32);
+  x.quadraticCurveTo(44,20,58,38);
+  x.stroke();
+  var t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; return t;
+}
+
+/* 지형 높이 (들판 정점 변형과 같은 식 — 나무·건물을 지면에 앉힌다)
+   통로 폭을 z 에 따라 흔들고 완만하게 올려서, 선로 양옆에 곧은 벽이 생기지 않게 한다 */
+function groundY(x, z){
+  var Y = -z;
+  var d = Math.abs(x);
+  var w = 260 + 78*Math.sin(z*0.0016 + 1.7) + 46*Math.sin(z*0.0041 - 0.6);
+  var c = Math.min(1, Math.max(0, (d - 58) / w));   // 선로 좌우 58m 는 완전한 평지 (드론 병주샷용)
+  c = c*c*(3 - 2*c);                       // 부드러운 전이
+  var h = Math.sin(x*0.0021)*Math.cos(Y*0.0017)*28
+        + Math.sin(x*0.0007+1.3)*Math.cos(Y*0.0009-0.7)*54
+        + Math.sin(x*0.0058)*Math.cos(Y*0.0049)*7
+        + Math.sin(x*0.0013-2.1)*Math.cos(Y*0.0031+0.9)*15;
+  // 저 멀리(z>1700) 육지가 바다로 내려간다 — 해안선
+  var ct = Math.min(1, Math.max(0, (z - 820 + 240*Math.sin(x*0.0009)) / 880));
+  ct = ct*ct*(3 - 2*ct);
+  var g = h*c*(1 - ct) - 0.4 - 40*ct;
+  // 해안 리조트 부지는 완만하게 평탄화 (해변 도시가 앉을 자리)
+  var tdx = (x + 540)/520, tdz = (z - 1030)/215;
+  var tf = Math.max(0, 1 - Math.sqrt(tdx*tdx + tdz*tdz));
+  tf = tf*tf*(3 - 2*tf);
+  return g*(1 - tf) + 2.5*tf;
+}
+/* 해안선(물가) z 좌표 — 해변·부두 배치에 쓴다 */
+function coastZ(x){ return 1066 - 240*Math.sin(x*0.0009); }
+
+/* 복선(2줄) 고속선 규격 — 정면 접근 샷에서 선로가 화면 좌우로 시원하게 퍼진다.
+   TRK[0] = 열차가 달리는 본선(x=0) · TRK[1] = 맞은편 선로.
+   터널 갱구·해안 구간에서도 같은 값을 쓰므로 여기서 한 번만 정의한다. */
+var GAUGE   = 2.30;                  // 궤간 (연출용으로 실제보다 넓게 — 정면에서 육중해 보인다)
+var TRK_SEP = 8.4;                   // 선로 중심 간격
+var TRK     = [0, -TRK_SEP];
+var BAL_CX  = -TRK_SEP/2, BAL_W = 22;   // 도상(자갈) 중심 · 폭
+
+/* 해안 철도 — 해안선에 접하는 직선 구간 (마지막 컷에서 열차가 달린다) */
+var CT_O = new THREE.Vector3(-540, 2.5, 1028);      // 기준점
+var CT_D = new THREE.Vector3(0.9824, 0, -0.1868);   // 진행 방향 (해안선 접선)
+var CT_N = new THREE.Vector3(0.1868, 0, 0.9824);    // 해안선 법선 (바다 쪽)
+var CT_YAW = Math.atan2(CT_D.x, CT_D.z);            // 열차 방위
+
+/* 능선 커튼 — 멀리 겹쳐 세우면 층층이 물러나는 산맥이 된다 */
+function ridgeCurtain(o){
+  var seg = o.seg || 150, pos = [], idx = [], i;
+  for (i=0;i<=seg;i++){
+    var t = i/seg, x = (t - 0.5)*o.w;
+    var n = 0.50
+      + 0.30*Math.sin(t*Math.PI*2*(o.f1||3.0) + (o.p1||0))
+      + 0.15*Math.sin(t*Math.PI*2*(o.f2||7.3) + (o.p2||1.7))
+      + 0.07*Math.sin(t*Math.PI*2*(o.f3||17.1) + (o.p3||3.4))
+      + 0.04*Math.sin(t*Math.PI*2*(o.f4||31.7) + (o.p4||5.1));
+    pos.push(x, o.base - 120, o.z,  x, o.base + o.top*Math.max(0.10, n), o.z);
+  }
+  for (i=0;i<seg;i++){
+    var a = i*2;
+    idx.push(a, a+2, a+1, a+1, a+2, a+3);
+  }
+  var g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({color:o.color, side:THREE.DoubleSide}));
+}
+
+/* 선박·항공기 창문 띠 텍스처 */
+function windowStripTex(bg, win, rows, cols, gold, balcony){
+  var W=1024, H=128*rows, c=cnv(W,H), x=c.getContext('2d');
+  x.fillStyle=bg; x.fillRect(0,0,W,H);
+  for(var r=0;r<rows;r++){
+    var rowTop = H/rows*r, rowH = H/rows;
+    var cy = rowTop + rowH*0.5;
+    // 갑판 사이 음영 띠
+    var grd = x.createLinearGradient(0, rowTop, 0, rowTop+rowH);
+    grd.addColorStop(0,'rgba(0,0,0,0.14)');
+    grd.addColorStop(0.22,'rgba(255,255,255,0.05)');
+    grd.addColorStop(1,'rgba(0,0,0,0.07)');
+    x.fillStyle=grd; x.fillRect(0, rowTop, W, rowH);
+    for(var i=0;i<cols;i++){
+      var cellW = W/cols, cx = cellW*i + cellW*0.5;
+      var w = cellW*0.56, h = rowH*0.36;
+      if (balcony){
+        // 발코니: 어두운 리세스 + 아래쪽 난간 + 좌우 격벽
+        x.fillStyle = 'rgba(9,22,38,0.90)';
+        x.fillRect(cx-w/2, cy-h*0.72, w, h*1.30);
+        x.fillStyle = 'rgba(120,160,200,0.20)';
+        x.fillRect(cx-w/2, cy-h*0.72, w, h*0.30);
+        x.strokeStyle='rgba(226,234,243,0.85)'; x.lineWidth=Math.max(1.5, rowH*0.022);
+        x.beginPath();
+        x.moveTo(cx-w/2, cy+h*0.46); x.lineTo(cx+w/2, cy+h*0.46); x.stroke();
+        x.beginPath();
+        x.moveTo(cx-w/2, cy+h*0.24); x.lineTo(cx+w/2, cy+h*0.24); x.stroke();
+        x.strokeStyle='rgba(236,242,249,0.9)'; x.lineWidth=Math.max(2, cellW*0.035);
+        x.beginPath(); x.moveTo(cx-cellW*0.5, rowTop+rowH*0.10);
+        x.lineTo(cx-cellW*0.5, rowTop+rowH*0.92); x.stroke();
+        if (Math.random()<0.30){ x.fillStyle='rgba(255,224,158,0.42)';
+          x.fillRect(cx-w/2, cy-h*0.60, w, h*0.70); }
+      } else {
+        x.fillStyle = 'rgba(14,32,54,0.88)';
+        x.fillRect(cx-w/2, cy-h/2, w, h);
+        x.fillStyle = 'rgba(150,190,225,0.30)';
+        x.fillRect(cx-w/2, cy-h/2, w, h*0.34);
+        x.strokeStyle='rgba(0,0,0,0.22)'; x.lineWidth=2;
+        x.strokeRect(cx-w/2, cy-h/2, w, h);
+        if (Math.random()<0.24){ x.fillStyle='rgba(255,226,160,0.55)'; x.fillRect(cx-w/2,cy-h/2,w,h); }
+      }
+    }
+    x.strokeStyle='rgba(0,0,0,.16)'; x.lineWidth=3;
+    x.beginPath(); x.moveTo(0,rowTop); x.lineTo(W,rowTop); x.stroke();
+    x.strokeStyle='rgba(255,255,255,.35)'; x.lineWidth=2;
+    x.beginPath(); x.moveTo(0,rowTop+2); x.lineTo(W,rowTop+2); x.stroke();
+  }
+  if (gold){ x.fillStyle=gold; x.fillRect(0,H-10,W,10); }
+  noiseInto(x,W,H,10);
+  return tex(c,1,1);
+}
+/* ============================================================
+   5. 장면 1 · 새벽 바다와 크루즈
+   ============================================================ */
+var sceneA = new THREE.Scene();
+var camA = new THREE.PerspectiveCamera(38, window.innerWidth/window.innerHeight, 1, 12000);
+var SUN_A = new THREE.Vector3(0.88, 0.145, 0.44).normalize();   // 오른쪽 측면에서 비추는 아침 황금빛
+
+var skyA = makeSky({zen:0x1a6ec8, hor:0xffc07a, sunC:0xffd28a, sunDir:SUN_A,
+  glow:1.50, sharp:95.0, disc:8.0, ground:0.85, stars:0.0,
+  cScale:1.50, cCov:0.50, cAmt:0.82, cDark:0x5c7391, cLit:0xfff4e0});
+sceneA.add(skyA);
+sceneA.fog = new THREE.FogExp2(0x9ec2dd, 0.00024);
+
+sceneA.add(new THREE.HemisphereLight(0xbdd8ef, 0x22384a, 0.62));
+var sunLightA = new THREE.DirectionalLight(0xffdcae, 2.6);
+sunLightA.position.copy(SUN_A).multiplyScalar(2200);
+sunLightA.castShadow = true;                       // 배 자체 그림자 (갑판·상부구조)
+sunLightA.shadow.mapSize.set(1024, 1024);
+sunLightA.shadow.camera.left = -230; sunLightA.shadow.camera.right = 230;
+sunLightA.shadow.camera.top = 230;   sunLightA.shadow.camera.bottom = -230;
+sunLightA.shadow.camera.near = 1700; sunLightA.shadow.camera.far = 2800;
+sunLightA.shadow.bias = -0.0012;
+sceneA.add(sunLightA);
+sceneA.add(sunLightA.target);
+var fillA = new THREE.DirectionalLight(0x8fb4d4, 0.34);
+fillA.position.set(-600, 260, -420);
+sceneA.add(fillA);
+
+/* ---------- 바다 ---------- */
+var OCEAN_FS = [
+'uniform vec3 uSunDir, uSunC, uZen, uHor, uDeep, uShallow, uCam;',
+'uniform vec2 uShipXZ; uniform float uT, uFoam, uShipLen, uShadowAmt; uniform vec3 uShipRefl;',
+'varying vec3 vW; varying vec3 vN;',
+GLSL_NOISE,
+GLSL_CLOUD,
+'vec3 skyCol(vec3 d){',
+'  d = normalize(d);',
+'  float t = pow(clamp(d.y*1.02+0.02,0.0,1.0), 0.42);',
+'  vec3 c = mix(uHor, uZen, t);',
+'  vec3 sd = normalize(uSunDir);',
+'  float mu = max(dot(d, sd), 0.0);',
+'  c += uSunC * pow(mu, 130.0) * 1.35;',
+'  c += uSunC * pow(mu, 5.0) * 0.20;',
+'  vec4 cl = cloudLo(d, sd, uSunC);',
+'  c = mix(c, cl.rgb, cl.a * 0.62);',
+'  return c;',
+'}',
+'void main(){',
+'  vec3 N = normalize(vN);',
+'  vec2 w1 = vW.xz*0.20 + vec2(uT*0.85, -uT*0.60);',
+'  vec2 w2 = vW.xz*0.47 - vec2(uT*1.40,  uT*1.05);',
+'  vec2 w3 = vW.xz*1.05 + vec2(-uT*2.10, uT*1.65);',
+'  N.x += 0.080*sin(w1.x + w1.y) + 0.048*sin(w2.x*1.3 - w2.y) + 0.024*sin(w3.x - w3.y*1.7);',
+'  N.z += 0.080*cos(w1.x*0.8 - w1.y) + 0.048*cos(w2.x + w2.y*1.2) + 0.024*cos(w3.x*1.4 + w3.y);',
+'  N = normalize(N);',
+'  vec3 V = normalize(uCam - vW);',
+'  float fres = 0.022 + 0.978*pow(1.0 - max(dot(N,V),0.0), 5.0);',
+'  vec3 R = reflect(-V, N); R.y = abs(R.y)*0.92 + 0.015;',
+'  vec3 refl = skyCol(R);',
+'  float dF = smoothstep(-2.0, 2.2, vW.y);',
+'  vec3 water = mix(uDeep, uShallow, dF*0.65);',
+'  vec3 H = normalize(V + normalize(uSunDir));',
+'  float nh = max(dot(N,H), 0.0);',
+'  float spec = pow(nh, 1100.0)*4.2 + pow(nh, 110.0)*0.30;',
+'  vec3 col = mix(water, refl, clamp(fres, 0.0, 1.0));',
+'  col += uSunC * spec;',
+'  float crest = smoothstep(1.9, 3.5, vW.y);',
+'  vec2 rel = vW.xz - uShipXZ;',
+'  float behind = -rel.y;',
+'  float lat = abs(rel.x);',
+'  float dzf  = rel.y - uShipLen*0.44;',
+'  float armT = clamp(-dzf/(uShipLen*0.85), 0.0, 1.0);',
+'  float armX = 8.0 + armT*uShipLen*0.25;',
+'  float arms = exp(-pow((lat - armX)/(5.5 + armT*11.0), 2.0))',
+'             * (1.0 - armT*0.48) * (1.0 - smoothstep(2.0, 34.0, dzf));',
+'  float pile = exp(-pow(dzf/19.0, 2.0)) * exp(-pow(lat/17.0, 2.0));',
+'  float trail = step(0.0, behind) * exp(-pow(lat/(15.0 + behind*0.055), 2.0))',
+'              * exp(-behind/(uShipLen*1.5));',
+'  float hull = exp(-pow((lat - 20.0)/6.5, 2.0))',
+'             * (1.0 - smoothstep(uShipLen*0.28, uShipLen*0.54, abs(rel.y)));',
+'  float mask = pile*1.70 + arms*1.55 + trail*0.95 + hull*0.85 + crest*0.62;',
+/* 노이즈로 거품을 찢어 매끈한 흰 얼룩이 아니라 거친 포말이 되게 한다 */
+'  float fn1 = fbmB(vW.xz*0.105 + vec2(uT*0.30, -uT*0.18));',
+'  float fn2 = fbmB(vW.xz*0.340 - vec2(uT*0.55,  uT*0.40));',
+'  float foam = smoothstep(0.34, 0.94, mask*(0.40 + 1.25*fn1));',
+'  foam *= (0.52 + 0.80*fn2);',
+'  foam = clamp(foam, 0.0, 1.0) * uFoam;',
+'  vec3 foamCol = mix(vec3(0.72,0.79,0.85), vec3(0.99,1.00,1.00), fn2);',
+'  col = mix(col, foamCol, foam*0.96);',
+/* 배가 수면에 드리우는 그림자 — 낮은 태양이라 길게 눕는다 */
+'  vec2 sxz = normalize(uSunDir.xz + vec2(1e-4, 1e-4));',
+'  vec2 sr  = vW.xz - (uShipXZ - sxz * (uShipLen*0.26));',
+'  float sX = sr.x / (uShipLen*0.135);',
+'  float sZ = sr.y / (uShipLen*0.50);',
+'  float shd = 1.0 - smoothstep(0.68, 1.30, sqrt(sX*sX + sZ*sZ));',
+'  shd *= 0.72 + 0.28*fn1;',
+'  col *= mix(1.0, 0.46, clamp(shd, 0.0, 1.0) * uShadowAmt);',
+/* 파도 마루가 빛을 머금는 투광 */
+'  col += vec3(0.045,0.150,0.140) * crest * (0.6 + 0.4*fres);',
+'  float rx = abs(vW.x - uShipXZ.x);',
+'  float rz = vW.z - uShipXZ.y;',
+'  float sref = step(0.0, rz) * exp(-pow(rx/(uShipLen*0.115), 2.0))',
+'              * exp(-max(rz, 0.0)/(uShipLen*0.40));',
+'  sref *= 0.42 + 0.58*sin(vW.z*0.40 + uT*1.7 + vW.x*0.22);',
+'  sref *= max(0.0, 1.0 - foam*1.5);',
+'  col = mix(col, uShipRefl, clamp(sref*0.45, 0.0, 0.40));',
+'  float dist = length(vW.xz - uCam.xz);',
+'  col = mix(col, skyCol(vec3(-V.x, 0.012, -V.z)), smoothstep(900.0, 5200.0, dist));',
+'  gl_FragColor = vec4(col, 1.0);',
+'}'].join('\n');
+
+var OCEAN_VS = [
+'uniform float uT; uniform vec4 uW[5]; uniform float uSpd[5]; uniform float uQ;',
+'uniform vec2 uShipXZ; uniform float uShipLen; uniform float uBow;',
+'varying vec3 vW; varying vec3 vN;',
+'vec3 wavePos(vec2 p){',
+'  vec3 acc = vec3(p.x, 0.0, p.y);',
+'  for(int i=0;i<5;i++){',
+'    vec2 d = normalize(uW[i].xy);',
+'    float a = uW[i].z, f = uW[i].w;',
+'    float ph = dot(d,p)*f + uT*uSpd[i];',
+'    float s = sin(ph), c = cos(ph);',
+'    float q = uQ/(f*a*5.0);',
+'    acc.x += q*a*d.x*c;',
+'    acc.z += q*a*d.y*c;',
+'    acc.y += a*s;',
+'  }',
+/* ── 뱃머리 물살: 선수 앞 물이 솟고 V자 능선이 벌어진다 ── */
+'  vec2 rel = p - uShipXZ;',
+'  float dz  = rel.y - uShipLen*0.44;',
+'  float lat = abs(rel.x);',
+'  float pile = exp(-pow(dz/21.0, 2.0)) * exp(-pow(lat/16.0, 2.0));',
+'  float armT = clamp(-dz/(uShipLen*0.85), 0.0, 1.0);',
+'  float armX = 8.0 + armT*uShipLen*0.25;',
+'  float arm  = exp(-pow((lat - armX)/(8.0 + armT*14.0), 2.0))',
+'             * (1.0 - armT*0.62) * (1.0 - smoothstep(2.0, 30.0, dz));',
+'  float hollow = exp(-pow((lat - 20.0)/11.0, 2.0))',
+'               * (1.0 - smoothstep(uShipLen*0.20, uShipLen*0.62, abs(rel.y)));',
+'  acc.y += (pile*4.4 + arm*2.8 - hollow*1.2) * uBow;',
+'  return acc;',
+'}',
+'void main(){',
+'  vec2 p = position.xz;',
+'  vec3 P  = wavePos(p);',
+'  vec3 Px = wavePos(p + vec2(1.2, 0.0));',
+'  vec3 Pz = wavePos(p + vec2(0.0, 1.2));',
+'  vN = normalize(cross(Pz - P, Px - P));',
+'  vec4 wp = modelMatrix * vec4(P, 1.0);',
+'  vW = wp.xyz;',
+'  gl_Position = projectionMatrix * viewMatrix * wp;',
+'}'].join('\n');
+
+var oceanU = {
+  uT:{value:0}, uQ:{value:0.62},
+  uW:{value:[
+    new THREE.Vector4( 1.00, 0.22, 3.10, 0.0125),
+    new THREE.Vector4( 0.72,-0.68, 1.85, 0.0235),
+    new THREE.Vector4(-0.42, 0.90, 1.05, 0.0410),
+    new THREE.Vector4( 0.94, 0.34, 0.62, 0.0620),
+    new THREE.Vector4(-0.80,-0.60, 0.34, 0.0930)
+  ]},
+  uSpd:{value:[0.55, 0.78, 1.05, 1.42, 1.85]},
+  uSunDir:{value:SUN_A.clone()}, uSunC:{value:new THREE.Color(0xffd28a)},
+  uZen:{value:new THREE.Color(0x1a6ec8)}, uHor:{value:new THREE.Color(0xffc07a)},
+  uDeep:{value:new THREE.Color(0x04304f)}, uShallow:{value:new THREE.Color(0x0e93c4)},
+  uCam:{value:new THREE.Vector3()}, uShipXZ:{value:new THREE.Vector2(0,-1500)},
+  uFoam:{value:1.0}, uShipLen:{value:330.0}, uBow:{value:1.0}, uShadowAmt:{value:0.85},
+  uCScale:{value:1.50}, uCCov:{value:0.50}, uCAmt:{value:0.82}, uCDrift:{value:0.0},
+  uCDark:{value:new THREE.Color(0x5c7391)}, uCLit:{value:new THREE.Color(0xfff4e0)},
+  uShipRefl:{value:new THREE.Color(0xf2e6cf)}
+};
+/* 극좌표 격자 — 배 주변은 약 5m 간격, 수평선 쪽은 성기게.
+   균일 격자(23m) 대비 뱃머리 물살 해상도가 4.7배 좋아지면서 삼각형은 오히려 줄어든다. */
+function oceanGeo(R, NR, NA, cz){
+  var pos = [0, 0, cz], idx = [], i, j, k = 8.0;
+  for (i=1;i<=NR;i++){
+    var t = i/NR, r = R*(t + k*t*t*t)/(1.0+k);
+    for (j=0;j<NA;j++){
+      var a = j/NA*Math.PI*2;
+      pos.push(Math.cos(a)*r, 0, cz + Math.sin(a)*r);
+    }
+  }
+  for (j=0;j<NA;j++) idx.push(0, 1+j, 1+((j+1)%NA));
+  for (i=1;i<NR;i++){
+    var b0 = 1+(i-1)*NA, b1 = 1+i*NA;
+    for (j=0;j<NA;j++){
+      var jn = (j+1)%NA;
+      idx.push(b0+j, b1+j, b0+jn, b0+jn, b1+j, b1+jn);
+    }
+  }
+  var g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+var ocean = new THREE.Mesh(oceanGeo(4500, 160, 200, -40), new THREE.ShaderMaterial({
+  uniforms:oceanU, vertexShader:OCEAN_VS, fragmentShader:OCEAN_FS, side:THREE.DoubleSide
+}));
+ocean.frustumCulled = false;
+sceneA.add(ocean);
+
+/* ---------- 크루즈선 (파라메트릭 선체 + 상부구조) ---------- */
+function hullGeometry(L, B, D){
+  var NS = 56, NV = 14, i, j;
+  function beam(t){
+    var f;
+    if (t > 0.56) { f = Math.pow(Math.max(0.0, 1.0 - Math.pow((t-0.56)/0.44, 2.05)), 0.52); }
+    else if (t < 0.14) { f = 0.70 + 0.30*(t/0.14); }
+    else f = 1.0;
+    return B*0.5*f;
+  }
+  var pos = [], idx = [];
+  for (i=0;i<=NS;i++){
+    var t = i/NS, z = (t-0.5)*L, b = beam(t);
+    var rake = (t>0.80) ? (t-0.80)/0.20 * 11.0 : 0.0;   // 현대식 거의 수직 스템
+    var flare = Math.max(0.0, (t - 0.52)/0.48);          // 선수 플레어
+    for (j=0;j<=NV;j++){
+      var v = j/NV;
+      var y = -D*(1.0-v);
+      var x = b * Math.pow(1.0 - Math.pow(1.0-v, 2.7), 0.40) * (1.0 + 0.30*v*flare);
+      if (t < 0.06) x *= 0.90;
+      pos.push(x, y, z - rake*(1.0-v));
+    }
+  }
+  var base = 0;
+  for (i=0;i<NS;i++) for (j=0;j<NV;j++){
+    var a = base + i*(NV+1)+j, b2 = a+1, c = a+(NV+1), d = c+1;
+    idx.push(a,c,b2, b2,c,d);
+  }
+  // 좌현 (미러)
+  var half = pos.length/3;
+  for (i=0;i<half;i++) pos.push(-pos[i*3], pos[i*3+1], pos[i*3+2]);
+  for (i=0;i<NS;i++) for (j=0;j<NV;j++){
+    var a2 = half + i*(NV+1)+j, b3 = a2+1, c2 = a2+(NV+1), d2 = c2+1;
+    idx.push(a2,b3,c2, b3,d2,c2);
+  }
+  var g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+function deckCapGeometry(L, B, D){
+  var NS = 56, pos = [], idx = [];
+  function beam(t){
+    var f;
+    if (t > 0.56) f = Math.pow(Math.max(0.0, 1.0 - Math.pow((t-0.56)/0.44, 2.05)), 0.52);
+    else if (t < 0.14) f = 0.70 + 0.30*(t/0.14);
+    else f = 1.0;
+    return B*0.5*f;
+  }
+  for (var i=0;i<=NS;i++){
+    var t=i/NS, z=(t-0.5)*L, b=beam(t)*(1.0 + 0.30*Math.max(0.0,(t-0.52)/0.48));
+    pos.push(b, 0, z, -b, 0, z);
+  }
+  for (i=0;i<NS;i++){
+    var a=i*2, b2=a+1, c=a+2, d=a+3;
+    idx.push(a,c,b2, b2,c,d);
+  }
+  var g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+var SHIP_L = 330, SHIP_B = 38, SHIP_D = 26;
+var ship = new THREE.Group();
+
+var hullMat = new THREE.MeshStandardMaterial({color:0x0d2137, roughness:0.34, metalness:0.22,
+  side:THREE.DoubleSide});
+var hull = new THREE.Mesh(hullGeometry(SHIP_L, SHIP_B, SHIP_D), hullMat);
+ship.add(hull);
+var deck = new THREE.Mesh(deckCapGeometry(SHIP_L, SHIP_B, SHIP_D),
+  new THREE.MeshStandardMaterial({color:0x243b52, roughness:0.8, side:THREE.DoubleSide}));
+deck.position.y = 0.2;
+ship.add(deck);
+
+// 흘수선 금색 라인
+var boot = new THREE.Mesh(hullGeometry(SHIP_L*1.002, SHIP_B*1.012, SHIP_D),
+  new THREE.MeshStandardMaterial({color:0xC9A227, roughness:0.45, metalness:0.5,
+    side:THREE.DoubleSide}));
+boot.scale.y = 0.055; boot.position.y = -9.4;
+ship.add(boot);
+
+/* ============================================================
+   상부구조 — 실제 대형 크루즈선(Pinnacle 급) 비율에 맞춘 11층
+   · 앞은 반원 캡으로 유선형, 뒤는 층마다 물러나는 계단식 테라스
+   · 중간 7개 층은 발코니 객실
+   ============================================================ */
+var SHIP_LIFT = 11;                 // 흘수선 위로 드러나는 선체 높이
+var DECK_H = 3.4, NDECK = 11, TOP = DECK_H*NDECK;   // 37.4
+var capMat  = new THREE.MeshStandardMaterial({color:0xf8fbfe, roughness:0.40, metalness:0.03});
+var trimMat = new THREE.MeshStandardMaterial({color:0xffffff, roughness:0.35});
+var glassMat= new THREE.MeshStandardMaterial({color:0x17324e, roughness:0.10, metalness:0.72});
+
+(function(){
+  var bw  = [0.86,0.97,0.99,0.99,0.98,0.97,0.96,0.94,0.90,0.80,0.58];
+  var fwd = [0.41,0.41,0.41,0.40,0.39,0.38,0.36,0.33,0.29,0.24,0.17];
+  var aft = [0.45,0.45,0.44,0.43,0.41,0.39,0.36,0.32,0.27,0.21,0.13];
+  for (var i=0;i<NDECK;i++){
+    var hb = SHIP_B*0.5*bw[i];
+    var zF = SHIP_L*fwd[i], zA = -SHIP_L*aft[i];
+    var len = (zF - zA) - hb*1.7;
+    var cz  = (zF + zA)/2;
+    var y0  = i*DECK_H;
+    var balcony = (i >= 3 && i <= 9);
+    var cols = Math.max(8, Math.round(len/4.6));
+    var m = new THREE.MeshStandardMaterial({
+      color:0xf6f9fc, roughness:0.42, metalness:0.04,
+      map: windowStripTex('#f2f6fb', '#0e2036', 1, cols, null, balcony)
+    });
+    var box = new THREE.Mesh(new THREE.BoxGeometry(hb*2, DECK_H, len), m);
+    box.position.set(0, y0 + DECK_H/2, cz);
+    ship.add(box);
+    // 앞쪽 반원 캡 (유선형 선수부)
+    var fc = new THREE.Mesh(
+      new THREE.CylinderGeometry(hb, hb, DECK_H, 20, 1, false, -Math.PI/2, Math.PI), capMat);
+    fc.position.set(0, y0 + DECK_H/2, cz + len/2);
+    ship.add(fc);
+    // 뒤쪽 반원 캡
+    var ac = new THREE.Mesh(
+      new THREE.CylinderGeometry(hb, hb, DECK_H, 20, 1, false, Math.PI/2, Math.PI), capMat);
+    ac.position.set(0, y0 + DECK_H/2, cz - len/2);
+    ship.add(ac);
+    // 층 사이 흰 띠
+    var lid = new THREE.Mesh(new THREE.BoxGeometry(hb*2.05, 0.42, (zF - zA)*1.004), trimMat);
+    lid.position.set(0, y0 + DECK_H - 0.16, cz);
+    ship.add(lid);
+    // 계단식 선미 테라스 바닥
+    if (i > 0){
+      var pb = SHIP_B*0.5*bw[i-1];
+      var terrZ = -SHIP_L*aft[i];
+      var terrD = SHIP_L*(aft[i-1] - aft[i]);
+      if (terrD > 1.5){
+        var terr = new THREE.Mesh(new THREE.BoxGeometry(pb*1.92, 0.45, terrD),
+          new THREE.MeshStandardMaterial({color:0xd9c9a4, roughness:0.85}));
+        terr.position.set(0, y0 + 0.2, terrZ - terrD/2);
+        ship.add(terr);
+      }
+    }
+  }
+})();
+
+/* ---------- 브리지 (선교) ---------- */
+(function(){
+  var by = 8*DECK_H + DECK_H*0.5;
+  var bz = SHIP_L*0.275;
+  var br = new THREE.Mesh(new THREE.BoxGeometry(SHIP_B*0.86, DECK_H*0.86, 8), glassMat);
+  br.position.set(0, by, bz);
+  ship.add(br);
+  // 브리지 윙 (양옆으로 튀어나온 관측대)
+  [-1,1].forEach(function(sd){
+    var w = new THREE.Mesh(new THREE.BoxGeometry(6.5, DECK_H*0.80, 6.5), capMat);
+    w.position.set(sd*(SHIP_B*0.50), by, bz - 2);
+    ship.add(w);
+    var wg = new THREE.Mesh(new THREE.BoxGeometry(6.7, DECK_H*0.34, 6.7), glassMat);
+    wg.position.set(sd*(SHIP_B*0.50), by + 0.5, bz - 2);
+    ship.add(wg);
+  });
+})();
+
+/* ---------- 최상층 갑판 · 수영장 ---------- */
+var topDeck = new THREE.Mesh(new THREE.BoxGeometry(SHIP_B*0.58, 0.5, SHIP_L*0.30),
+  new THREE.MeshStandardMaterial({color:0xd9c9a4, roughness:0.85}));
+topDeck.position.set(0, TOP + 0.25, -SHIP_L*0.01);
+ship.add(topDeck);
+var pool = new THREE.Mesh(new THREE.BoxGeometry(9, 0.7, 22),
+  new THREE.MeshStandardMaterial({color:0x2f93c4, roughness:0.10, metalness:0.35}));
+pool.position.set(0, TOP + 0.85, -SHIP_L*0.04);
+ship.add(pool);
+var poolRim = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.4, 24.4), trimMat);
+poolRim.position.set(0, TOP + 0.66, -SHIP_L*0.04);
+ship.add(poolRim);
+// 돔 지붕 (풀 위 유리 돔)
+var poolDome = new THREE.Mesh(new THREE.SphereGeometry(9, 18, 10, 0, Math.PI*2, 0, Math.PI*0.42),
+  new THREE.MeshStandardMaterial({color:0xbfd6e8, roughness:0.15, metalness:0.5,
+    transparent:true, opacity:0.55}));
+poolDome.scale.set(1.0, 0.55, 1.35);
+poolDome.position.set(0, TOP + 0.9, -SHIP_L*0.04);
+ship.add(poolDome);
+
+/* ---------- 굴뚝 (후미 쪽, 낮고 유선형) ---------- */
+var funnel = new THREE.Mesh(new THREE.CylinderGeometry(6.0, 8.4, 15, 22, 1, false),
+  new THREE.MeshStandardMaterial({color:0x16375c, roughness:0.45, metalness:0.15}));
+funnel.position.set(0, TOP + 7.0, -SHIP_L*0.16);
+funnel.rotation.x = -0.08;
+ship.add(funnel);
+var fBand = new THREE.Mesh(new THREE.CylinderGeometry(6.6, 7.1, 2.6, 22),
+  new THREE.MeshStandardMaterial({color:0xC9A227, roughness:0.32, metalness:0.6}));
+fBand.position.set(0, TOP + 9.6, -SHIP_L*0.157);
+fBand.rotation.x = -0.08;
+ship.add(fBand);
+var fWing = new THREE.Mesh(new THREE.BoxGeometry(SHIP_B*0.52, 2.0, 9), capMat);
+fWing.position.set(0, TOP + 2.4, -SHIP_L*0.16);
+ship.add(fWing);
+
+/* ---------- 마스트 · 레이더 ---------- */
+var mast = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.75, 20, 8),
+  new THREE.MeshStandardMaterial({color:0xdfe6ee, roughness:0.5}));
+mast.position.set(0, TOP + 10, SHIP_L*0.235);
+ship.add(mast);
+var yard = new THREE.Mesh(new THREE.BoxGeometry(16, 0.35, 0.35),
+  new THREE.MeshStandardMaterial({color:0xdfe6ee, roughness:0.5}));
+yard.position.set(0, TOP + 13, SHIP_L*0.235);
+ship.add(yard);
+var radarBar = new THREE.Mesh(new THREE.BoxGeometry(9, 0.30, 0.7),
+  new THREE.MeshStandardMaterial({color:0xdfe6ee, roughness:0.5}));
+radarBar.position.set(0, TOP + 17.5, SHIP_L*0.235);
+ship.add(radarBar);
+var radome = new THREE.Mesh(new THREE.SphereGeometry(1.9, 14, 10),
+  new THREE.MeshStandardMaterial({color:0xf0f4f8, roughness:0.6}));
+radome.position.set(0, TOP + 20.4, SHIP_L*0.235);
+ship.add(radome);
+
+/* ---------- 굴뚝 배기 ---------- */
+var stackHaze = new THREE.Sprite(new THREE.SpriteMaterial({map:cloudT, color:0xb8c2cc,
+  transparent:true, opacity:0.18, depthWrite:false}));
+stackHaze.scale.set(38, 22, 1);
+stackHaze.position.set(0, TOP + 24, -SHIP_L*0.19);
+ship.add(stackHaze);
+
+/* ---------- 구명정 · 다빗 ---------- */
+var boatMat = new THREE.MeshStandardMaterial({color:0xf1f5f9, roughness:0.5});
+var davitMat = new THREE.MeshStandardMaterial({color:0xc9d2dc, roughness:0.6});
+for (var bi=0; bi<12; bi++){
+  var bz2 = -SHIP_L*0.30 + bi*(SHIP_L*0.055);
+  [-1,1].forEach(function(sd){
+    var lb = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 9, 10), boatMat);
+    lb.rotation.z = Math.PI/2;
+    lb.position.set(sd*(SHIP_B*0.505), 3*DECK_H + 0.6, bz2);
+    ship.add(lb);
+    var arm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.0, 0.28), davitMat);
+    arm.position.set(sd*(SHIP_B*0.495), 3*DECK_H + 3.2, bz2);
+    ship.add(arm);
+  });
+}
+
+/* ---------- 프롬나드 난간 (인스턴싱) ---------- */
+var railMatS = new THREE.MeshStandardMaterial({color:0xe3eaf2, roughness:0.45, metalness:0.25});
+(function(){
+  var NPOST = 260, posts = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.26, 2.2, 0.26), railMatS, NPOST);
+  var mx = new THREE.Matrix4(), k = 0, half = NPOST/2;
+  for (var i=0;i<half;i++){
+    var rz = -SHIP_L*0.44 + i*(SHIP_L*0.86/(half-1));
+    mx.makeTranslation( SHIP_B*0.472, 1.1, rz); posts.setMatrixAt(k++, mx);
+    mx.makeTranslation(-SHIP_B*0.472, 1.1, rz); posts.setMatrixAt(k++, mx);
+  }
+  posts.instanceMatrix.needsUpdate = true;
+  ship.add(posts);
+  [-1,1].forEach(function(sd){
+    [1.1, 2.1].forEach(function(hy){
+      var rr = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, SHIP_L*0.87), railMatS);
+      rr.position.set(sd*SHIP_B*0.472, hy, 0);
+      ship.add(rr);
+    });
+    var tr = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.20, SHIP_L*0.30), railMatS);
+    tr.position.set(sd*SHIP_B*0.285, TOP + 1.4, -SHIP_L*0.01);
+    ship.add(tr);
+  });
+})();
+
+/* ---------- 갑판 조명 ---------- */
+var lampMat = new THREE.MeshBasicMaterial({color:0xffe6b0});
+(function(){
+  var N = 60, im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.55, 6, 5), lampMat, N);
+  var mx = new THREE.Matrix4(), k = 0;
+  for (var i=0;i<N/2;i++){
+    var lz = -SHIP_L*0.42 + i*(SHIP_L*0.84/(N/2-1));
+    mx.makeTranslation( SHIP_B*0.455, 2.4, lz); im.setMatrixAt(k++, mx);
+    mx.makeTranslation(-SHIP_B*0.455, 2.4, lz); im.setMatrixAt(k++, mx);
+  }
+  im.instanceMatrix.needsUpdate = true;
+  ship.add(im);
+})();
+
+/* ---------- 선체 디테일 · 현창 · 앵커 · 선수 구상선수 ---------- */
+(function(){
+  var steel = new THREE.MeshStandardMaterial({color:0x14304c, roughness:0.42, metalness:0.35});
+  var brass = new THREE.MeshStandardMaterial({color:0xC9A227, roughness:0.35, metalness:0.7});
+  // 선체 현창 (2줄) — 어두운 선체에 밝은 점이 줄지어 스케일감을 만든다
+  var pMat = new THREE.MeshBasicMaterial({color:0xdfe9f2});
+  [-1,1].forEach(function(sd){
+    [-4.5, -8.6].forEach(function(py){
+      var N = 46, im = new THREE.InstancedMesh(new THREE.CircleGeometry(0.42, 10), pMat, N);
+      var mx = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(),
+          sc = new THREE.Vector3(1,1,1);
+      q.setFromEuler(new THREE.Euler(0, sd*Math.PI/2, 0));
+      for (var i=0;i<N;i++){
+        var pz = -SHIP_L*0.40 + i*(SHIP_L*0.78/(N-1));
+        pos.set(sd*(SHIP_B*0.487), py, pz);
+        mx.compose(pos, q, sc); im.setMatrixAt(i, mx);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      ship.add(im);
+    });
+    // 닻 · 호즈파이프 (선수 좌우)
+    var anc = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.6, 1.9), steel);
+    anc.position.set(sd*(SHIP_B*0.35), -3.4, SHIP_L*0.415);
+    ship.add(anc);
+    // 선수 계선공
+    var hp = new THREE.Mesh(new THREE.CircleGeometry(0.6, 12), steel);
+    hp.rotation.y = sd*Math.PI/2;
+    hp.position.set(sd*(SHIP_B*0.30), -1.2, SHIP_L*0.445);
+    ship.add(hp);
+  });
+  // 구상선수 (수면 아래 둥근 돌출부) — 파도를 가르는 부분
+  var bulb = new THREE.Mesh(new THREE.SphereGeometry(3.4, 16, 12), hullMat);
+  bulb.scale.set(1, 0.85, 2.6);
+  bulb.position.set(0, -SHIP_D + 4.5, SHIP_L*0.485);
+  ship.add(bulb);
+  // 현측 상단 금색 띠 (선체와 객실층 사이 경계선)
+  [-1,1].forEach(function(sd){
+    var band = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, SHIP_L*0.84), brass);
+    band.position.set(sd*(SHIP_B*0.484), -1.0, 0);
+    ship.add(band);
+  });
+})();
+
+/* ---------- 최상층 놀이시설 · 선베드 · 파라솔 (크루즈다움을 만드는 요소) ---------- */
+(function(){
+  // 워터슬라이드 (굴뚝 옆에서 갑판으로 감아 내려온다)
+  var slideMat = new THREE.MeshStandardMaterial({color:0x37b3d8, roughness:0.35, metalness:0.2});
+  var curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3( 8, TOP + 13, -SHIP_L*0.095),
+    new THREE.Vector3( 13, TOP + 9.5, -SHIP_L*0.055),
+    new THREE.Vector3( 9, TOP + 6.0,  SHIP_L*0.005),
+    new THREE.Vector3(-2, TOP + 4.0,  SHIP_L*0.035),
+    new THREE.Vector3(-11, TOP + 2.2, SHIP_L*0.010)
+  ]);
+  var slide = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.75, 8, false), slideMat);
+  ship.add(slide);
+  var tower = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 13, 8),
+    new THREE.MeshStandardMaterial({color:0xe7edf3, roughness:0.5}));
+  tower.position.set(8, TOP + 6.5, -SHIP_L*0.095);
+  ship.add(tower);
+
+  // 선베드 (풀 주변 양옆으로 줄지어)
+  var bedMat = new THREE.MeshStandardMaterial({color:0xf3f6f9, roughness:0.7});
+  var NB = 56, beds = new THREE.InstancedMesh(new THREE.BoxGeometry(0.75, 0.22, 2.0), bedMat, NB);
+  var umbMat = new THREE.MeshStandardMaterial({color:0xC9A227, roughness:0.7});
+  var NU = 14, umbs = new THREE.InstancedMesh(new THREE.ConeGeometry(1.5, 0.55, 8), umbMat, NU);
+  var mx = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(),
+      sc = new THREE.Vector3(1,1,1), k = 0;
+  for (var i=0;i<NB/2;i++){
+    var bz = -SHIP_L*0.11 + i*(SHIP_L*0.15/(NB/2-1));
+    pos.set( 7.2 + (i%2)*1.4, TOP + 0.60, bz); mx.compose(pos,q,sc); beds.setMatrixAt(k++, mx);
+    pos.set(-7.2 - (i%2)*1.4, TOP + 0.60, bz); mx.compose(pos,q,sc); beds.setMatrixAt(k++, mx);
+  }
+  beds.instanceMatrix.needsUpdate = true;
+  ship.add(beds);
+  for (var u=0;u<NU;u++){
+    var uz = -SHIP_L*0.10 + Math.floor(u/2)*(SHIP_L*0.13/6);
+    pos.set((u%2 ? 1 : -1)*10.4, TOP + 2.3, uz);
+    mx.compose(pos, q, sc); umbs.setMatrixAt(u, mx);
+  }
+  umbs.instanceMatrix.needsUpdate = true;
+  ship.add(umbs);
+
+  // 굴뚝 배기관 2개 · 선미 국기
+  [-2.4, 2.4].forEach(function(ux){
+    var up = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 4.4, 12),
+      new THREE.MeshStandardMaterial({color:0x101c2c, roughness:0.7}));
+    up.position.set(ux, TOP + 15.5, -SHIP_L*0.163);
+    ship.add(up);
+  });
+  var mastF = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 7, 6),
+    new THREE.MeshStandardMaterial({color:0xe7edf3, roughness:0.5}));
+  mastF.position.set(0, 3.5, -SHIP_L*0.455);
+  ship.add(mastF);
+  var flag = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.6),
+    new THREE.MeshStandardMaterial({color:0xC9A227, roughness:0.8, side:THREE.DoubleSide}));
+  flag.position.set(-2.2, 6.0, -SHIP_L*0.455);
+  flag.rotation.y = 0.25;
+  ship.add(flag);
+})();
+
+ship.traverse(function(o){
+  if (o.isMesh || o.isInstancedMesh){ o.castShadow = true; o.receiveShadow = true; }
+});
+ship.position.set(0, 0, -1250);
+sceneA.add(ship);
+
+/* ---------- 원경: 다른 선박 · 곶 ---------- */
+var farDark = new THREE.MeshBasicMaterial({color:0x14283e});
+function farShip(x, z, sc, rot){
+  var g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(150*sc, 11*sc, 20*sc), farDark));
+  var sup = new THREE.Mesh(new THREE.BoxGeometry(56*sc, 15*sc, 15*sc), farDark);
+  sup.position.set(-10*sc, 12*sc, 0); g.add(sup);
+  var fn = new THREE.Mesh(new THREE.BoxGeometry(9*sc, 12*sc, 9*sc), farDark);
+  fn.position.set(-26*sc, 22*sc, 0); g.add(fn);
+  g.position.set(x, 3, z); g.rotation.y = rot;
+  sceneA.add(g);
+}
+farShip(-1750, -3500, 1.0, 0.35);
+farShip( 1650, -4100, 0.75, -0.5);
+farShip(-3100, -4700, 1.4, 0.15);
+
+var headMat = new THREE.MeshBasicMaterial({color:0x182c42});
+[[-4200,-5400,1100,240,0.7],[-5600,-5000,760,170,0.2],[3900,-5600,900,150,-0.4]].forEach(function(h){
+  var m = new THREE.Mesh(new THREE.ConeGeometry(h[2], h[3], 5), headMat);
+  m.position.set(h[0], h[3]*0.42, h[1]);
+  m.rotation.y = h[4];
+  sceneA.add(m);
+});
+
+/* ---------- 갈매기 ---------- */
+var birdT = birdTex();
+var birds = [];
+for (var bd=0; bd<8; bd++){
+  var bs = new THREE.Sprite(new THREE.SpriteMaterial({map:birdT, transparent:true,
+    opacity:0.85, depthWrite:false}));
+  var bsc = 11 + Math.random()*9;
+  bs.scale.set(bsc, bsc*0.5, 1);
+  bs.userData = {
+    x:(Math.random()-0.5)*700, y:70 + Math.random()*140, z:-120 - Math.random()*700,
+    vx:(Math.random()<0.5?-1:1)*(9 + Math.random()*7), ph:Math.random()*6.3, s:bsc
+  };
+  sceneA.add(bs); birds.push(bs);
+}
+
+/* ---------- 물보라 (파티클) ---------- */
+var SPRAY_N = 2200;
+var sprayPos = new Float32Array(SPRAY_N*3);
+var sprayVel = new Float32Array(SPRAY_N*3);
+var sprayAge = new Float32Array(SPRAY_N);
+function resetSpray(i, first){
+  // 선수 좌우 V자 물살을 따라 터져 나온다
+  var side = (i % 2) ? 1 : -1;
+  var t = Math.random();
+  sprayPos[i*3]   = side*(8 + t*28 + Math.random()*6);
+  sprayPos[i*3+1] = -SHIP_LIFT + 1.2 + Math.random()*5;
+  sprayPos[i*3+2] = SHIP_L*0.42 - t*78 + (Math.random()-0.5)*20;
+  sprayVel[i*3]   = side*(4 + Math.random()*14);
+  sprayVel[i*3+1] = 6 + Math.random()*18;
+  sprayVel[i*3+2] = -5 + Math.random()*12;
+  sprayAge[i] = first ? Math.random()*1.7 : 0;
+}
+for (var si=0; si<SPRAY_N; si++) resetSpray(si, true);
+var sprayGeo = new THREE.BufferGeometry();
+sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
+var spray = new THREE.Points(sprayGeo, new THREE.PointsMaterial({
+  map:softT, size:1.5, transparent:true, opacity:0.62, depthWrite:false,
+  blending:THREE.AdditiveBlending, sizeAttenuation:true
+}));
+ship.add(spray);
+
+/* ---------- 뱃머리 물안개 · 항적 물보라 (지속 장막) ---------- */
+var bowMist = [];
+(function(){
+  for (var i=0;i<9;i++){
+    var ms = new THREE.Sprite(new THREE.SpriteMaterial({map:cloudT, color:0xf4f8fb,
+      transparent:true, opacity:0.0, depthWrite:false}));
+    var w = 26 + i*5;
+    ms.scale.set(w, w*0.52, 1);
+    ms.position.set((i%2?1:-1)*(11 + i*3.2), -SHIP_LIFT + 3.4 + (i%3)*2.6,
+                    SHIP_L*0.40 - i*11);
+    ms.userData.ph = Math.random()*6.3;
+    ship.add(ms); bowMist.push(ms);
+  }
+  // 항적 쪽 옅은 물안개
+  for (var j=0;j<6;j++){
+    var wk = new THREE.Sprite(new THREE.SpriteMaterial({map:cloudT, color:0xeef4f8,
+      transparent:true, opacity:0.0, depthWrite:false}));
+    wk.scale.set(46 + j*10, 20 + j*4, 1);
+    wk.position.set((j%2?1:-1)*(8 + j*4), -SHIP_LIFT + 2.6, -SHIP_L*0.30 - j*40);
+    wk.userData.ph = Math.random()*6.3;
+    ship.add(wk); bowMist.push(wk);
+  }
+})();
+
+function updateSpray(dt){
+  for (var i=0;i<SPRAY_N;i++){
+    sprayAge[i] += dt;
+    if (sprayAge[i] > 1.7){ resetSpray(i, false); continue; }
+    sprayVel[i*3+1] -= 26*dt;
+    sprayPos[i*3]   += sprayVel[i*3]*dt;
+    sprayPos[i*3+1] += sprayVel[i*3+1]*dt;
+    sprayPos[i*3+2] += sprayVel[i*3+2]*dt;
+    if (sprayPos[i*3+1] < -SHIP_LIFT + 0.4) resetSpray(i, false);
+  }
+  sprayGeo.attributes.position.needsUpdate = true;
+}
+/* ============================================================
+   6. 장면 2 · 노을 활주로와 이륙
+   ============================================================ */
+var sceneB = new THREE.Scene();
+var camB = new THREE.PerspectiveCamera(42, window.innerWidth/window.innerHeight, 0.5, 20000);
+var SUN_B = new THREE.Vector3(-0.55, 0.055, -1.0).normalize();
+
+var skyB = makeSky({zen:0x0b2f8a, hor:0xff8f42, sunC:0xffc978, sunDir:SUN_B,
+  glow:2.05, sharp:64.0, disc:9.0, ground:0.55,
+  cScale:1.10, cCov:0.47, cAmt:0.90, cDark:0x7a2f5e, cLit:0xffc98c});
+sceneB.add(skyB);
+sceneB.fog = new THREE.FogExp2(0xdb8843, 0.00042);
+
+sceneB.add(new THREE.HemisphereLight(0xffbe86, 0x2e2a16, 0.72));
+var sunLightB = new THREE.DirectionalLight(0xffb15f, 2.45);
+sunLightB.position.copy(SUN_B).multiplyScalar(1400);
+sunLightB.castShadow = true;
+sunLightB.shadow.mapSize.set(1024, 1024);
+sunLightB.shadow.camera.left = -210; sunLightB.shadow.camera.right = 210;
+sunLightB.shadow.camera.top = 210;   sunLightB.shadow.camera.bottom = -210;
+sunLightB.shadow.camera.near = 60;   sunLightB.shadow.camera.far = 1500;
+sunLightB.shadow.bias = -0.0009;
+sceneB.add(sunLightB);
+sceneB.add(sunLightB.target);
+sceneB.add(new THREE.DirectionalLight(0x86a8d0, 0.28).translateY(400));
+
+/* ---------- 지면 · 활주로 ---------- */
+function grassTex(){
+  var W=512,H=512,c=cnv(W,H),x=c.getContext('2d');
+  x.fillStyle='#4a4a2e'; x.fillRect(0,0,W,H);
+  for(var i=0;i<2600;i++){
+    x.fillStyle='rgba('+(58+Math.random()*44|0)+','+(58+Math.random()*44|0)+','+(30+Math.random()*26|0)+',0.6)';
+    x.fillRect(Math.random()*W, Math.random()*H, 2+Math.random()*5, 1+Math.random()*3);
+  }
+  noiseInto(x,W,H,26);
+  return tex(c, 220, 220);
+}
+var ground = new THREE.Mesh(new THREE.PlaneGeometry(24000, 24000),
+  new THREE.MeshStandardMaterial({map:grassTex(), color:0x9c9048, roughness:0.95}));
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+sceneB.add(ground);
+
+function asphaltTex(){
+  var W=256, H=2048, c=cnv(W,H), x=c.getContext('2d');
+  x.fillStyle='#3a3d43'; x.fillRect(0,0,W,H);
+  for(var i=0;i<1800;i++){
+    var g=44+Math.random()*38|0;
+    x.fillStyle='rgba('+g+','+(g+2)+','+(g+6)+',0.5)';
+    x.fillRect(Math.random()*W, Math.random()*H, 2+Math.random()*7, 2+Math.random()*7);
+  }
+  // 중앙선
+  x.fillStyle='#eef2f7';
+  for(var y=0;y<H;y+=170) x.fillRect(W/2-5, y, 10, 100);
+  // 양쪽 에지 라인
+  x.fillStyle='rgba(238,242,247,.92)';
+  x.fillRect(10,0,6,H); x.fillRect(W-16,0,6,H);
+  // 타이어 흔적
+  x.fillStyle='rgba(20,20,22,.30)';
+  x.fillRect(W*0.34,0,20,H); x.fillRect(W*0.60,0,20,H);
+  noiseInto(x,W,H,20);
+  var t = tex(c, 1, 8);
+  return t;
+}
+var runway = new THREE.Mesh(new THREE.PlaneGeometry(46, 4200),
+  new THREE.MeshStandardMaterial({map:asphaltTex(), roughness:0.88, color:0xb9b4ae}));
+runway.rotation.x = -Math.PI/2;
+runway.position.set(0, 0.06, -900);
+runway.receiveShadow = true;
+sceneB.add(runway);
+
+// 활주로 숄더
+var shoulder = new THREE.Mesh(new THREE.PlaneGeometry(76, 4200),
+  new THREE.MeshStandardMaterial({color:0x5b5a4a, roughness:0.95}));
+shoulder.rotation.x = -Math.PI/2; shoulder.position.set(0, 0.02, -900);
+sceneB.add(shoulder);
+
+// 활주로 등화 (인스턴싱)
+var lightGeo = new THREE.SphereGeometry(0.42, 6, 5);
+var lightsB = [];
+function lightField(mat, positions, geo){
+  var im = new THREE.InstancedMesh(geo || lightGeo, mat, positions.length);
+  var mx = new THREE.Matrix4();
+  for (var i=0;i<positions.length;i++){
+    mx.makeTranslation(positions[i][0], positions[i][1], positions[i][2]);
+    im.setMatrixAt(i, mx);
+  }
+  im.instanceMatrix.needsUpdate = true;
+  im.frustumCulled = false;
+  sceneB.add(im); lightsB.push(im);
+  return im;
+}
+(function(){
+  var edgeP = [], ctrP = [];
+  for (var lz=-2900; lz<=1200; lz+=44){
+    edgeP.push([-24, 0.5, lz]); edgeP.push([24, 0.5, lz]);
+    ctrP.push([0, 0.35, lz]);
+  }
+  lightField(new THREE.MeshBasicMaterial({color:0xffd27a}), edgeP);
+  lightField(new THREE.MeshBasicMaterial({color:0xfff1d0}), ctrP);
+})();
+
+/* ---------- 활주로 말단 표시 (진입 스트라이프 + 접지대) ---------- */
+function thresholdTex(){
+  var W=256, H=1024, c=cnv(W,H), x=c.getContext('2d');
+  x.fillStyle='#33363c'; x.fillRect(0,0,W,H);
+  for(var i=0;i<1400;i++){
+    var g=44+Math.random()*34|0;
+    x.fillStyle='rgba('+g+','+g+','+(g+5)+',0.5)';
+    x.fillRect(Math.random()*W, Math.random()*H, 2+Math.random()*6, 2+Math.random()*6);
+  }
+  // 말단 스트라이프 12줄
+  x.fillStyle='#eef2f7';
+  for(var b=0;b<12;b++){
+    var bx = 22 + b*18.5;
+    if (b===6) continue;
+    x.fillRect(bx, H*0.06, 11, H*0.20);
+  }
+  // 접지대 표지 (좌우 3쌍)
+  for(var t=0;t<3;t++){
+    var ty = H*0.36 + t*H*0.14;
+    [46, W-46-26].forEach(function(tx){
+      x.fillRect(tx, ty, 26, H*0.055);
+      x.fillRect(tx, ty + H*0.075, 26, H*0.055);
+    });
+  }
+  // 에지 라인
+  x.fillStyle='rgba(238,242,247,.92)';
+  x.fillRect(10,0,6,H); x.fillRect(W-16,0,6,H);
+  noiseInto(x,W,H,16);
+  return tex(c,1,1);
+}
+var thr = new THREE.Mesh(new THREE.PlaneGeometry(46, 330),
+  new THREE.MeshStandardMaterial({map:thresholdTex(), roughness:0.88, color:0xb9b4ae}));
+thr.rotation.x = -Math.PI/2;
+thr.position.set(0, 0.09, -2790);
+sceneB.add(thr);
+
+/* ---------- 진입등 (활주로 앞 크로스바) ---------- */
+(function(){
+  var p = [];
+  for (var az=-3060; az>-3720; az-=64){
+    var span = 5 + (Math.abs(az+3060)/660)*16;
+    for (var ax=-span; ax<=span+0.01; ax+=span/2.0) p.push([ax, 0.7, az]);
+  }
+  lightField(new THREE.MeshBasicMaterial({color:0xfff4dc}), p,
+    new THREE.SphereGeometry(0.5, 6, 5));
+})();
+/* ---------- PAPI (진입각 지시등) ---------- */
+[0,1,2,3].forEach(function(i){
+  var col = i<2 ? 0xff4436 : 0xffffff;
+  var pm = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 1.0),
+    new THREE.MeshBasicMaterial({color:col}));
+  pm.position.set(-31 - i*3.0, 0.8, -2620);
+  sceneB.add(pm);
+});
+/* ---------- 윈드소크 ---------- */
+(function(){
+  var mastM = new THREE.MeshStandardMaterial({color:0xd9dde2, roughness:0.6});
+  var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 9, 8), mastM);
+  pole.position.set(-42, 4.5, -240); sceneB.add(pole);
+  var sock = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 2.0, 6.5, 12, 1, true),
+    new THREE.MeshStandardMaterial({color:0xff6a2a, roughness:0.8, side:THREE.DoubleSide}));
+  sock.rotation.z = Math.PI/2 + 0.22;
+  sock.rotation.y = 0.3;
+  sock.position.set(-45.6, 8.4, -240);
+  sceneB.add(sock);
+})();
+
+/* ---------- 유도로 + 청색 등화 ---------- */
+var taxi = new THREE.Mesh(new THREE.PlaneGeometry(24, 1900),
+  new THREE.MeshStandardMaterial({color:0x53565d, roughness:0.9}));
+taxi.rotation.x = -Math.PI/2;
+taxi.position.set(-120, 0.05, -700);
+sceneB.add(taxi);
+(function(){
+  var p = [];
+  for (var tz=200; tz>-1650; tz-=52){ p.push([-133,0.5,tz]); p.push([-107,0.5,tz]); }
+  lightField(new THREE.MeshBasicMaterial({color:0x4aa8ff}), p,
+    new THREE.SphereGeometry(0.40, 6, 5));
+})();
+
+/* ---------- 터미널 · 탑승교 ---------- */
+(function(){
+  var termMat = new THREE.MeshStandardMaterial({color:0x3b4553, roughness:0.55,
+    map:windowStripTex('#4a5666', '#0e2036', 2, 46)});
+  var term = new THREE.Mesh(new THREE.BoxGeometry(46, 22, 420), termMat);
+  term.position.set(-300, 11, -560);
+  sceneB.add(term);
+  var roof = new THREE.Mesh(new THREE.BoxGeometry(52, 1.6, 428),
+    new THREE.MeshStandardMaterial({color:0x2c343f, roughness:0.8}));
+  roof.position.set(-300, 22.6, -560);
+  sceneB.add(roof);
+  var brMat = new THREE.MeshStandardMaterial({color:0x7d8794, roughness:0.6});
+  for (var j=0;j<4;j++){
+    var br = new THREE.Mesh(new THREE.BoxGeometry(34, 4.2, 4.6), brMat);
+    br.position.set(-258, 9.5, -700 + j*96);
+    sceneB.add(br);
+  }
+  // 주차장 조명탑
+  for (var lm=0; lm<6; lm++){
+    var lp = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 26, 6), brMat);
+    lp.position.set(-372, 13, -860 + lm*140); sceneB.add(lp);
+    var lh = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.7, 1.6),
+      new THREE.MeshBasicMaterial({color:0xfff0cc}));
+    lh.position.set(-372, 26.3, -860 + lm*140); sceneB.add(lh);
+  }
+})();
+
+/* ---------- 원경 수목선 ---------- */
+(function(){
+  var treeGeo = new THREE.ConeGeometry(26, 46, 6);
+  var treeMat = new THREE.MeshStandardMaterial({color:0x2a3326, roughness:0.95});
+  var NT = 260, tm = new THREE.InstancedMesh(treeGeo, treeMat, NT), mx = new THREE.Matrix4();
+  for (var i=0;i<NT;i++){
+    var side = i%2 ? 1 : -1;
+    var sc = 0.7 + Math.random()*1.2;
+    mx.makeTranslation(side*(360 + Math.random()*2600) , 23*sc, -1200 - Math.random()*3600);
+    mx.scale(new THREE.Vector3(sc, sc, sc));
+    tm.setMatrixAt(i, mx);
+  }
+  tm.instanceMatrix.needsUpdate = true;
+  sceneB.add(tm);
+})();
+
+// 원경 실루엣 (산 · 관제탑 · 격납고)
+[
+  {w:16000, z:-3600, base:-20, top:560, color:0x39415a, f1:2.0, f2:5.1, p1:1.1, p2:3.3},
+  {w:13000, z:-2700, base:-20, top:330, color:0x2f3648, f1:3.3, f2:8.6, p1:4.2, p2:0.5},
+  {w:10000, z:-2000, base:-20, top:190, color:0x272d3c, f1:5.1, f2:13.2, p1:2.7, p2:5.6}
+].forEach(function(o){ sceneB.add(ridgeCurtain(o)); });
+var hangarMat = new THREE.MeshStandardMaterial({color:0x35404f, roughness:0.8});
+for (var hi=0; hi<7; hi++){
+  var hg = new THREE.Mesh(new THREE.BoxGeometry(150+Math.random()*90, 26+Math.random()*16, 70), hangarMat);
+  hg.position.set(-320 - hi*30, hg.geometry.parameters.height/2, -1500 - hi*420);
+  sceneB.add(hg);
+}
+var tower = new THREE.Mesh(new THREE.CylinderGeometry(7, 10, 62, 12), hangarMat);
+tower.position.set(-230, 31, -520); sceneB.add(tower);
+var towerTop = new THREE.Mesh(new THREE.CylinderGeometry(15, 12, 13, 12),
+  new THREE.MeshStandardMaterial({color:0x1d2a3a, roughness:0.2, metalness:0.5}));
+towerTop.position.set(-230, 68, -520); sceneB.add(towerTop);
+
+/* ---------- 항공기 ---------- */
+function fuselageTex(){
+  var W=1024, H=512, c=cnv(W,H), x=c.getContext('2d');
+  // 가로 = 동체 원주 (0=윗면 · 0.25/0.75=측면 · 0.5=배)
+  // 세로 = 동체 길이 (아래쪽이 기수)
+  var g = x.createLinearGradient(0,0,W,0);
+  g.addColorStop(0.00,'#e6ebf2'); g.addColorStop(0.14,'#ffffff');
+  g.addColorStop(0.28,'#ffffff'); g.addColorStop(0.50,'#d3dae2');
+  g.addColorStop(0.72,'#ffffff'); g.addColorStop(0.86,'#ffffff');
+  g.addColorStop(1.00,'#e6ebf2');
+  x.fillStyle=g; x.fillRect(0,0,W,H);
+  // 밝은 회색 배 (LOT 787 하부)
+  x.fillStyle='rgba(176,186,197,0.75)'; x.fillRect(W*0.42, 0, W*0.16, H);
+  // 창문 열 (측면)
+  [0.25, 0.75].forEach(function(u){
+    for (var v=0.13; v<0.88; v+=0.0175){
+      x.fillStyle='rgba(26,44,72,.88)';
+      x.beginPath(); x.ellipse(u*W, v*H, 6, 7.5, 0, 0, Math.PI*2); x.fill();
+    }
+  });
+  // 창문 아래 짙은 청색 가는 선
+  x.fillStyle='rgba(16,43,92,0.9)';
+  x.fillRect(W*0.315, 0, 5, H); x.fillRect(W*0.680, 0, 5, H);
+  // 도어
+  [0.20, 0.42, 0.62, 0.84].forEach(function(v){
+    [0.235, 0.765].forEach(function(u){
+      x.strokeStyle='rgba(150,165,185,.75)'; x.lineWidth=3;
+      x.strokeRect(u*W-15, (1-v)*H-26, 30, 52);
+    });
+  });
+  // 조종석 창 (기수 상부 · u=0 이 동체 등이므로 좌우 끝에 감긴다)
+  (function(){
+    var vy = H*0.905;                 // 기수 근처
+    x.fillStyle = '#0c1a2e';
+    [[0, W*0.155],[W*0.845, W*0.155]].forEach(function(seg){
+      x.beginPath();
+      x.moveTo(seg[0], vy);
+      x.lineTo(seg[0]+seg[1], vy + H*0.012);
+      x.lineTo(seg[0]+seg[1], vy + H*0.060);
+      x.lineTo(seg[0], vy + H*0.048);
+      x.closePath(); x.fill();
+    });
+    // 창틀
+    x.strokeStyle = 'rgba(120,132,150,0.8)'; x.lineWidth = 3;
+    [W*0.045, W*0.105, W*0.895, W*0.955].forEach(function(fx){
+      x.beginPath(); x.moveTo(fx, vy+H*0.006); x.lineTo(fx, vy+H*0.056); x.stroke();
+    });
+    // 기수 레이돔 경계
+    x.strokeStyle = 'rgba(150,160,175,0.55)'; x.lineWidth = 4;
+    x.beginPath(); x.moveTo(0, H*0.975); x.lineTo(W, H*0.975); x.stroke();
+  })();
+
+  // 타이틀 (기수 쪽 측면) — 동체 길이 방향으로 눕혀 쓴다
+  function title(u, dir){
+    x.save();
+    x.translate(u*W, H*0.70);
+    x.rotate(dir*Math.PI/2);
+    x.fillStyle='#102B5C';
+    x.font='bold 62px Georgia, serif';
+    x.textAlign='center'; x.textBaseline='middle';
+    x.fillText('LOT', 0, 0);
+    x.font='bold 22px Georgia, serif';
+    x.fillText('POLISH AIRLINES', 150, 2);
+    x.restore();
+  }
+  title(0.170, -1);
+  title(0.830,  1);
+  noiseInto(x,W,H,7);
+  return tex(c,1,1);
+}
+
+/* LOT 꼬리날개 표지 — 흰 원판 위 양식화된 학(鶴) 실루엣 */
+function craneTex(){
+  var S=256, c=cnv(S,S), x=c.getContext('2d');
+  x.clearRect(0,0,S,S);
+  x.fillStyle='#ffffff';
+  x.beginPath(); x.arc(S/2, S/2, S*0.46, 0, Math.PI*2); x.fill();
+  x.strokeStyle='#102B5C'; x.lineWidth=S*0.055;
+  x.lineCap='round'; x.lineJoin='round';
+  // 날개를 편 새 (양식화)
+  x.beginPath();
+  x.moveTo(S*0.18, S*0.62);
+  x.quadraticCurveTo(S*0.36, S*0.34, S*0.50, S*0.52);
+  x.quadraticCurveTo(S*0.64, S*0.34, S*0.82, S*0.62);
+  x.stroke();
+  x.beginPath();
+  x.moveTo(S*0.50, S*0.52);
+  x.quadraticCurveTo(S*0.52, S*0.68, S*0.44, S*0.78);
+  x.stroke();
+  var t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; return t;
+}
+
+function fanTex(){
+  var S=128, c=cnv(S,S), x=c.getContext('2d');
+  x.fillStyle='#12161c'; x.fillRect(0,0,S,S);
+  x.strokeStyle='rgba(150,165,185,0.75)'; x.lineWidth=3;
+  for (var i=0;i<22;i++){
+    var a = i/22*Math.PI*2;
+    x.beginPath(); x.moveTo(S/2 + Math.cos(a)*16, S/2 + Math.sin(a)*16);
+    x.lineTo(S/2 + Math.cos(a+0.28)*60, S/2 + Math.sin(a+0.28)*60); x.stroke();
+  }
+  x.fillStyle='#20262e'; x.beginPath(); x.arc(S/2,S/2,17,0,Math.PI*2); x.fill();
+  x.fillStyle='rgba(226,234,243,0.9)'; x.beginPath(); x.arc(S/2,S/2,5,0,Math.PI*2); x.fill();
+  return tex(c,1,1);
+}
+var fanMat = new THREE.MeshStandardMaterial({map:fanTex(), roughness:0.45, metalness:0.4});
+var craneMat = new THREE.MeshBasicMaterial({map:craneTex(), transparent:true, side:THREE.DoubleSide});
+
+/* ============================================================
+   보잉 787-9 (LOT 폴란드항공 도장)
+   실제 치수: 전장 62.8m · 날개폭 60.1m · 동체 직경 5.77m
+   특징: 레이크드 윙팁 · 셰브런(톱니) 엔진 나셀 · 위로 크게 휘는 주익
+   ============================================================ */
+function makeAirliner(){
+  var g = new THREE.Group();
+  var L = 62.8, R = 2.885;
+  var white = new THREE.MeshStandardMaterial({color:0xffffff, roughness:0.28, metalness:0.12,
+    map:fuselageTex()});
+  var navy  = new THREE.MeshStandardMaterial({color:0x102B5C, roughness:0.32, metalness:0.16});
+  var grey  = new THREE.MeshStandardMaterial({color:0xd8dee6, roughness:0.40, metalness:0.30});
+  var greyD = new THREE.MeshStandardMaterial({color:0xa8b2be, roughness:0.45, metalness:0.30});
+  var dark  = new THREE.MeshStandardMaterial({color:0x1a222c, roughness:0.55});
+
+  /* ---------- 동체 ---------- */
+  var pts = [], i, t, r;
+  for (i=0;i<=48;i++){
+    t = i/48;
+    if (t < 0.115){ r = R*Math.pow(Math.sin(t/0.115*Math.PI*0.5), 0.55); }
+    else if (t > 0.70){ var k=(t-0.70)/0.30; r = R*(1.0 - 0.90*Math.pow(k,1.85)); }
+    else r = R;
+    pts.push(new THREE.Vector2(Math.max(0.02, r), t*L));
+  }
+  var fus = new THREE.Mesh(new THREE.LatheGeometry(pts, 48), white);
+  fus.rotation.x = -Math.PI/2;      // 로컬 +Y(기수) → 월드 +Z
+  fus.position.z = L*0.5;
+  fus.castShadow = true;
+  fus.userData.simple = true;
+  g.add(fus);
+
+  // 조종석 창 (787은 4분할 대형 윈드실드)
+  var wind = new THREE.Mesh(new THREE.SphereGeometry(2.1, 18, 12, 0, Math.PI*2, 0, Math.PI*0.46),
+    new THREE.MeshStandardMaterial({color:0x0d1c30, roughness:0.06, metalness:0.75}));
+  wind.rotation.x = Math.PI*0.52; wind.position.set(0, 1.05, L*0.395);
+  wind.userData.simple = true;      // 원경 복제본에도 조종석 유리를 포함시킨다
+  g.add(wind);
+
+  /* ---------- 날개 ---------- */
+  function wingShape(span, rootC, tipC, sweep, thick){
+    var sh = new THREE.Shape();
+    sh.moveTo(0, rootC*0.5);
+    sh.lineTo(span, tipC*0.5 - sweep);
+    sh.lineTo(span, -tipC*0.5 - sweep);
+    sh.lineTo(0, -rootC*0.5);
+    sh.closePath();
+    var geo = new THREE.ExtrudeGeometry(sh, {depth:thick, bevelEnabled:true,
+      bevelThickness:thick*0.45, bevelSize:thick*0.45, bevelSegments:2});
+    geo.rotateX(Math.PI/2);
+    return geo;
+  }
+  var wingRefs = [];
+  [-1,1].forEach(function(sd){
+    // 주익 (안쪽) — 뿌리는 동체 안쪽까지 들어가고, 끝은 상반각으로 들린다
+    var w = new THREE.Mesh(wingShape(25.5, 11.6, 4.2, 14.5, 0.78), grey);
+    w.scale.x = sd;
+    w.position.set(0, -0.78, -1.6);
+    w.rotation.z = sd * 0.085;                  // 상반각(위로) — 부호 주의
+    w.castShadow = true;
+    w.userData.simple = true;
+    w.userData.wing = true;
+    g.add(w);
+    wingRefs.push({m:w, base:sd*0.085, sd:sd, k:1.0});
+    // 레이크드 윙팁 — 주익의 '자식'으로 붙인다.
+    // 별도 객체로 두면 날개가 휠 때 그만큼 벌어지므로 반드시 부모-자식이어야 한다.
+    var rt = new THREE.Mesh(wingShape(6.0, 4.2, 0.9, 5.4, 0.42), grey);
+    rt.position.set(25.5, 0, -14.5);            // 주익 끝 중심 (주익 로컬 좌표)
+    rt.rotation.z = 0.215;                      // 주익보다 더 들린 각도
+    rt.castShadow = true;
+    w.add(rt);                                  // ← 주익에 부착
+    wingRefs.push({m:rt, base:0.215, sd:1, k:0.85});
+
+    /* 엔진 (Trent 1000) */
+    var ex = sd*10.4, ez = 2.2, ey = -3.0;
+    var nac = new THREE.Mesh(new THREE.CylinderGeometry(1.72, 1.52, 6.8, 24), white);
+    nac.rotation.x = Math.PI/2;
+    nac.position.set(ex, ey, ez);
+    nac.castShadow = true;
+    nac.userData.simple = true;
+    g.add(nac);
+    var lip = new THREE.Mesh(new THREE.TorusGeometry(1.72, 0.20, 10, 26), greyD);
+    lip.position.set(ex, ey, ez + 3.4);
+    g.add(lip);
+    var fan = new THREE.Mesh(new THREE.CircleGeometry(1.56, 24), fanMat);
+    fan.position.set(ex, ey, ez + 3.34);
+    g.add(fan);
+    // 셰브런 (나셀 뒤쪽 톱니) — 787의 가장 알아보기 쉬운 특징
+    for (var ci=0; ci<14; ci++){
+      var a = ci/14*Math.PI*2;
+      var ch = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.5, 4), white);
+      ch.rotation.x = -Math.PI/2;
+      ch.position.set(ex + Math.cos(a)*1.47, ey + Math.sin(a)*1.47, ez - 4.1);
+      g.add(ch);
+    }
+    var exh = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.52, 2.0, 14), dark);
+    exh.rotation.x = Math.PI/2;
+    exh.position.set(ex, ey, ez - 4.4);
+    g.add(exh);
+    // 파일런 — 나셀과 주익 아랫면을 확실히 잇는다
+    var wingY = -0.78 + Math.abs(ex)*Math.sin(0.085);
+    var pyl = new THREE.Mesh(new THREE.BoxGeometry(0.66, (wingY - ey) + 1.4, 4.8), grey);
+    pyl.position.set(ex, (wingY + ey)/2 + 0.35, ez - 0.6);
+    g.add(pyl);
+
+    /* 플랩 트랙 페어링 — 주익 뒷전 아래로 튀어나온 물방울 모양 덮개.
+       787 을 옆·아래에서 볼 때 가장 눈에 띄는 특징이다 (날개마다 4개) */
+    [6.5, 12.0, 17.0, 21.5].forEach(function(fx, fi){
+      var fy = -0.78 + fx*Math.sin(0.085) - 0.55;
+      var fz = -1.6 - 4.4 - fx*0.52;                  // 뒷전은 후퇴각을 따라 뒤로 물러난다
+      var ftr = new THREE.Mesh(new THREE.SphereGeometry(0.52 - fi*0.06, 12, 8), grey);
+      ftr.scale.set(1, 0.85, 3.6);
+      ftr.position.set(sd*fx, fy, fz);
+      g.add(ftr);
+    });
+    // 주익 착륙등 (뿌리 앞전)
+    var wl2 = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6),
+      new THREE.MeshBasicMaterial({color:0xfff6de}));
+    wl2.position.set(sd*4.2, -1.35, 3.4);
+    g.add(wl2);
+  });
+  g.userData.wings = wingRefs;
+
+  /* ---------- 미익 ---------- */
+  [-1,1].forEach(function(sd){
+    var h = new THREE.Mesh(wingShape(10.2, 5.6, 1.8, 4.4, 0.48), grey);
+    h.scale.x = sd;
+    h.position.set(0, 0.75, -L*0.435);
+    h.rotation.z = sd * 0.05;
+    h.castShadow = true;
+    h.userData.simple = true;
+    g.add(h);
+  });
+  var finShape = new THREE.Shape();
+  finShape.moveTo(0,0); finShape.lineTo(1.1, 11.6); finShape.lineTo(5.4, 11.6);
+  finShape.lineTo(9.6, 0); finShape.closePath();
+  var fin = new THREE.Mesh(new THREE.ExtrudeGeometry(finShape,
+    {depth:0.52, bevelEnabled:true, bevelThickness:0.22, bevelSize:0.22, bevelSegments:2}), navy);
+  fin.position.set(-0.26, 1.6, -L*0.385);
+  fin.rotation.y = Math.PI/2;
+  fin.castShadow = true;
+  fin.userData.simple = true;
+  g.add(fin);
+  // 꼬리날개 표지 (양면)
+  [-1,1].forEach(function(sd){
+    var mk = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), craneMat);
+    mk.position.set(sd*0.42, 7.6, -L*0.385 - 2.6);
+    mk.rotation.y = sd*Math.PI/2;
+    g.add(mk);
+  });
+  // APU 배기구 (꼬리 끝) · 벨리 페어링 (동체 아래 날개 뿌리 덮개)
+  var apu = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.30, 1.6, 12), dark);
+  apu.rotation.x = Math.PI/2;
+  apu.position.set(0, 0.30, -L*0.497);
+  g.add(apu);
+  var belly = new THREE.Mesh(new THREE.SphereGeometry(1.0, 20, 12), white);
+  belly.scale.set(2.55, 0.95, 9.0);
+  belly.position.set(0, -2.15, -1.4);
+  g.add(belly);
+  // 승객용 도어 4쌍 (동체 표면에 살짝 도드라지게)
+  [L*0.29, L*0.10, -L*0.10, -L*0.27].forEach(function(dz2){
+    [-1,1].forEach(function(sd){
+      var dr2 = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.90, 1.05), greyD);
+      dr2.position.set(sd*(R - 0.10), 0.35, dz2);
+      g.add(dr2);
+    });
+  });
+
+  /* ---------- 랜딩기어 ---------- */
+  var gear = new THREE.Group();
+  function strut(x0, z0, wheels, len, rad){
+    var gr = new THREE.Group();
+    var st = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, len, 8), dark);
+    st.position.y = -len/2;
+    gr.add(st);
+    for (var w=0; w<wheels; w++){
+      var row = Math.floor(w/2), col = w%2;
+      var wh = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 0.52, 16), dark);
+      wh.rotation.z = Math.PI/2;
+      wh.position.set((col-0.5)*1.25, -len, (row-0.5)*1.5);
+      gr.add(wh);
+    }
+    gr.position.set(x0, -2.2, z0);
+    return gr;
+  }
+  gear.add(strut(0, L*0.315, 2, 3.2, 0.62));
+  gear.add(strut(-4.9, -1.2, 4, 4.0, 0.72));
+  gear.add(strut( 4.9, -1.2, 4, 4.0, 0.72));
+  g.add(gear);
+  g.userData.gear = gear;
+
+  /* ---------- 등화 ---------- */
+  var navL = new THREE.Mesh(new THREE.SphereGeometry(0.30, 8, 6), new THREE.MeshBasicMaterial({color:0xff3b30}));
+  navL.position.set(-30.9, 3.05, -17.6); g.add(navL);
+  var navR = new THREE.Mesh(new THREE.SphereGeometry(0.30, 8, 6), new THREE.MeshBasicMaterial({color:0x2fd45f}));
+  navR.position.set(30.9, 3.05, -17.6); g.add(navR);
+  var beacon = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), new THREE.MeshBasicMaterial({color:0xffe9c0}));
+  beacon.position.set(0, -2.8, L*0.22); g.add(beacon);
+  g.userData.beacon = beacon;
+  var strobes = [];
+  [-1,1].forEach(function(sd){
+    var st = new THREE.Mesh(new THREE.SphereGeometry(0.30, 8, 6),
+      new THREE.MeshBasicMaterial({color:0xffffff}));
+    st.position.set(sd*31.0, 3.15, -17.9);
+    g.add(st); strobes.push(st);
+    var halo = new THREE.Sprite(new THREE.SpriteMaterial({map:softT, color:0xffffff,
+      transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false}));
+    halo.scale.set(5.4, 5.4, 1);
+    halo.position.copy(st.position);
+    g.add(halo); strobes.push(halo);
+  });
+  g.userData.strobes = strobes;
+
+  return g;
+}
+var plane = makeAirliner();
+plane.traverse(function(o){ if (o.isMesh) o.castShadow = true; });
+plane.position.set(0, 3.6, -700);
+sceneB.add(plane);
+
+/* ---------- 게이트에 주기된 항공기 (주요 부품만 복제해 가볍게) ---------- */
+[[-228, -720, 1.62], [-228, -600, 1.62], [-228, -480, 1.62]].forEach(function(p){
+  var pk = new THREE.Group();
+  for (var ci=0; ci<plane.children.length; ci++){
+    var o = plane.children[ci];
+    if (o.isMesh && o.userData && o.userData.simple){
+      pk.add(o.clone());       // 자식(윙팁)까지 함께 복제된다
+    }
+  }
+  pk.position.set(p[0], 4.2, p[1]);
+  pk.rotation.y = p[2];
+  sceneB.add(pk);
+});
+
+/* ---------- 구름 (빌보드) ---------- */
+var cloudsB = [];
+for (var ci=0; ci<40; ci++){
+  var sp = new THREE.Sprite(new THREE.SpriteMaterial({map:cloudT, transparent:true,
+    opacity:0.42+Math.random()*0.30, depthWrite:false, color:0xffd9b3}));
+  var sc = 260+Math.random()*620;
+  sp.scale.set(sc, sc*0.5, 1);
+  sp.position.set((Math.random()-0.5)*3200, 240+Math.random()*900, -400-Math.random()*3600);
+  sceneB.add(sp); cloudsB.push(sp);
+}
+// 카메라가 통과할 저층 구름
+var nearClouds = [];
+for (var ni=0; ni<16; ni++){
+  var np = new THREE.Sprite(new THREE.SpriteMaterial({map:cloudT, transparent:true,
+    opacity:0.0, depthWrite:false, color:0xffe3c4}));
+  var ns = 120+Math.random()*220;
+  np.scale.set(ns, ns*0.62, 1);
+  np.position.set((Math.random()-0.5)*420, 90+Math.random()*420, 60-Math.random()*900);
+  sceneB.add(np); nearClouds.push(np);
+}
+
+/* ---------- 열기 아지랑이 (엔진 후류) ---------- */
+var heatMat = new THREE.SpriteMaterial({map:cloudT, transparent:true, opacity:0.0,
+  depthWrite:false, blending:THREE.AdditiveBlending, color:0xffb070});
+var heat = new THREE.Sprite(heatMat);
+heat.scale.set(38, 15, 1);
+sceneB.add(heat);
+/* ============================================================
+   7. 장면 3 · 토스카나 철로와 고속열차
+   ============================================================ */
+var sceneC = new THREE.Scene();
+var camC = new THREE.PerspectiveCamera(40, window.innerWidth/window.innerHeight, 0.3, 20000);
+var SUN_C = new THREE.Vector3(0.54, 0.46, -0.70).normalize();   // 고도 약 29° 사광
+
+var skyC = makeSky({zen:0x1e8ceb, hor:0xdbeaf6, sunC:0xfff0cc, sunDir:SUN_C,
+  glow:1.15, sharp:150.0, disc:7.0, ground:0.3,
+  cScale:1.85, cCov:0.50, cAmt:0.84, cDark:0x93aecb, cLit:0xffffff});
+sceneC.add(skyC);
+sceneC.fog = new THREE.FogExp2(0xdce6e4, 0.00030);
+
+sceneC.add(new THREE.HemisphereLight(0xbcdcf6, 0x776f36, 0.70));
+var sunLightC = new THREE.DirectionalLight(0xffe7b4, 2.25);
+sunLightC.position.copy(SUN_C).multiplyScalar(900);
+sunLightC.castShadow = true;
+sunLightC.shadow.mapSize.set(1024,1024);
+sunLightC.shadow.camera.left=-95; sunLightC.shadow.camera.right=95;
+sunLightC.shadow.camera.top=95;  sunLightC.shadow.camera.bottom=-95;
+sunLightC.shadow.camera.near=60; sunLightC.shadow.camera.far=1400;
+sunLightC.shadow.bias=-0.0008;
+sceneC.add(sunLightC);
+sceneC.add(sunLightC.target);
+
+/* ---------- 들판 (기복 있는 지형) ---------- */
+function fieldTex(){
+  var W=1024,H=1024,c=cnv(W,H),x=c.getContext('2d');
+  x.fillStyle='#a89a63'; x.fillRect(0,0,W,H);
+  var pal=['#b7a86a','#9c9a58','#c2b478','#8d8f4f','#cdbd84','#7f8546'];
+  for(var i=0;i<26;i++){
+    x.save();
+    x.translate(Math.random()*W, Math.random()*H);
+    x.rotate((Math.random()-0.5)*1.2);
+    x.fillStyle=pal[i%pal.length];
+    x.fillRect(-160-Math.random()*220, -80-Math.random()*140, 320+Math.random()*440, 160+Math.random()*260);
+    x.restore();
+  }
+  // 밭 이랑
+  for(i=0;i<70;i++){
+    x.strokeStyle='rgba(120,116,70,.20)'; x.lineWidth=1+Math.random()*2;
+    x.beginPath(); x.moveTo(Math.random()*W,0); x.lineTo(Math.random()*W,H); x.stroke();
+  }
+  noiseInto(x,W,H,22);
+  return tex(c, 26, 26);
+}
+var fieldGeo = new THREE.PlaneGeometry(14000, 14000, 180, 180);
+(function(){
+  var p = fieldGeo.attributes.position;
+  for (var i=0;i<p.count;i++){
+    p.setZ(i, groundY(p.getX(i), -p.getY(i)));
+  }
+  fieldGeo.computeVertexNormals();
+})();
+var field = new THREE.Mesh(fieldGeo,
+  new THREE.MeshStandardMaterial({map:fieldTex(), color:0xcdb95e, roughness:0.95}));
+field.rotation.x = -Math.PI/2;
+field.receiveShadow = true;
+sceneC.add(field);
+
+/* ============================================================
+   마무리 — 드론이 떠오르면 저 멀리 바다가 열리고,
+   크루즈선이 지나가고 항공기가 날아간다 (세 요소가 한 화면에)
+   ============================================================ */
+var SEA_FS = [
+'uniform vec3 uDeep, uShal, uSunC, uSunDir, uCam, uFogC;',
+'uniform float uT, uFogD;',
+'varying vec3 vW;',
+GLSL_NOISE,
+'void main(){',
+'  float n1 = fbmB(vW.xz*0.0085 + vec2(uT*0.020, -uT*0.013));',
+'  float n2 = fbmB(vW.xz*0.0400 - vec2(uT*0.055,  uT*0.032));',
+'  float n3 = fbmB(vW.xz*0.1500 + vec2(uT*0.090, -uT*0.070));',
+/* 해안에서 멀어질수록 짙푸르게 */
+'  float far = smoothstep(1100.0, 3400.0, vW.z);',
+'  vec3 col = mix(uShal, uDeep, clamp(far*0.86 + (n1-0.5)*0.42, 0.0, 1.0));',
+'  col *= 0.88 + 0.24*n2;',
+'  float atn = 1.0 - far*0.75;',
+'  float s1 = sin(dot(vW.xz, vec2(0.94, 0.34))*0.052 + uT*0.85 + n1*4.5);',
+'  float s2 = sin(dot(vW.xz, vec2(0.62,-0.78))*0.088 - uT*1.15 + n2*3.2);',
+'  float s3 = sin(dot(vW.xz, vec2(-0.30,0.95))*0.165 + uT*1.70 + n3*2.2);',
+'  float swell = s1*0.52 + s2*0.32*atn + s3*0.16*atn;',
+'  col *= 0.90 + 0.22*swell;',
+'  vec3 V = normalize(uCam - vW);',
+'  vec3 N = normalize(vec3((n2-0.5)*0.20 + (n3-0.5)*0.26 + swell*0.16, 1.0,',
+'                          (n1-0.5)*0.16 + (n3-0.5)*0.26 + swell*0.12));',
+'  float fres = 0.025 + 0.975*pow(1.0 - max(dot(N,V), 0.0), 5.0);',
+'  col = mix(col, vec3(0.60,0.76,0.93), clamp(fres,0.0,1.0)*0.60);',
+'  vec3 H = normalize(V + normalize(uSunDir));',
+'  float nh = max(dot(N,H), 0.0);',
+'  col += uSunC * (pow(nh, 420.0)*1.6 + pow(nh, 45.0)*0.10);',
+'  float crest = smoothstep(0.60, 0.96, swell) * (0.30 + 0.70*n3) * (1.0 - far*0.45);',
+'  col = mix(col, vec3(0.90,0.95,0.98), clamp(crest, 0.0, 1.0)*0.58);',
+/* 해안선 파도 */
+'  float coastZ = 1066.0 - 240.0*sin(vW.x*0.0009);',
+/* 해안 얕은 물 — 청록빛 */
+'  float shal = 1.0 - smoothstep(0.0, 260.0, vW.z - coastZ);',
+'  col = mix(col, vec3(0.26,0.76,0.80), clamp(shal, 0.0, 1.0)*0.62);',
+'  float surf = (1.0 - smoothstep(0.0, 150.0, abs(vW.z - coastZ))) * (0.45 + 0.55*n3);',
+'  col = mix(col, vec3(0.94,0.98,0.99), clamp(surf, 0.0, 1.0)*0.80);',
+/* 대기 원근 (씬 안개와 동일한 식) */
+'  float dist = length(vW - uCam);',
+'  float fk = 1.0 - exp(-pow(uFogD*dist, 2.0));',
+'  col = mix(col, uFogC, clamp(fk, 0.0, 1.0));',
+'  gl_FragColor = vec4(col, 1.0);',
+'}'].join('\n');
+var SEA_VS = [
+'varying vec3 vW;',
+'void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz;',
+'  gl_Position = projectionMatrix * viewMatrix * w; }'].join('\n');
+var seaU = {
+  uDeep:{value:new THREE.Color(0x02306e)}, uShal:{value:new THREE.Color(0x0fa2dc)},
+  uSunC:{value:new THREE.Color(0xffeec0)}, uSunDir:{value:SUN_C.clone()},
+  uCam:{value:new THREE.Vector3()}, uT:{value:0},
+  uFogC:{value:new THREE.Color(0xa6c9e0)}, uFogD:{value:0.00026}   // 바다는 푸른 대기색
+};
+var farSea = new THREE.Mesh(new THREE.PlaneGeometry(24000, 8400, 4, 4),
+  new THREE.ShaderMaterial({uniforms:seaU, vertexShader:SEA_VS, fragmentShader:SEA_FS,
+    side:THREE.DoubleSide}));
+farSea.rotation.x = -Math.PI/2;
+farSea.position.set(0, -9, 5200);
+farSea.frustumCulled = false;
+sceneC.add(farSea);
+
+/* ---------- 지나가는 크루즈선 — 1장(바다)의 배와 같은 디자인 ----------
+   같은 선형 함수·같은 발코니 텍스처·같은 도장을 쓰되,
+   2.4km 밖이므로 반원 캡·난간·구명정 같은 미세 부품은 뺀 간소화 버전 */
+var farCruise = (function(){
+  var g = new THREE.Group();
+  var hull = new THREE.Mesh(hullGeometry(SHIP_L, SHIP_B, SHIP_D), hullMat);
+  g.add(hull);
+  var dk = new THREE.Mesh(deckCapGeometry(SHIP_L, SHIP_B, SHIP_D),
+    new THREE.MeshStandardMaterial({color:0x243b52, roughness:0.8, side:THREE.DoubleSide}));
+  dk.position.y = 0.2;
+  g.add(dk);
+  // 흘수선 금색 라인
+  var bt = new THREE.Mesh(hullGeometry(SHIP_L*1.002, SHIP_B*1.012, SHIP_D),
+    new THREE.MeshStandardMaterial({color:0xC9A227, roughness:0.45, metalness:0.5,
+      side:THREE.DoubleSide}));
+  bt.scale.y = 0.055; bt.position.y = -9.4;
+  g.add(bt);
+  // 11층 객실 갑판 (본편과 같은 비율 · 같은 발코니 텍스처)
+  var farWin = windowStripTex('#f2f6fb', '#0e2036', 1, 54, null, true);
+  var supF = new THREE.MeshStandardMaterial({color:0xf6f9fc, roughness:0.42, metalness:0.04,
+    map:farWin});
+  var bw  = [0.86,0.97,0.99,0.99,0.98,0.97,0.96,0.94,0.90,0.80,0.58];
+  var fwd = [0.41,0.41,0.41,0.40,0.39,0.38,0.36,0.33,0.29,0.24,0.17];
+  var aft = [0.45,0.45,0.44,0.43,0.41,0.39,0.36,0.32,0.27,0.21,0.13];
+  for (var i=0;i<NDECK;i++){
+    var hb = SHIP_B*0.5*bw[i], zF = SHIP_L*fwd[i], zA = -SHIP_L*aft[i];
+    var b = new THREE.Mesh(new THREE.BoxGeometry(hb*2, DECK_H, zF - zA), supF);
+    b.position.set(0, i*DECK_H + DECK_H/2, (zF + zA)/2);
+    g.add(b);
+    if (i === NDECK-1 || i === 5){
+      var lid = new THREE.Mesh(new THREE.BoxGeometry(hb*2.05, 0.4, (zF - zA)*1.004), trimMat);
+      lid.position.set(0, (i+1)*DECK_H - 0.15, (zF + zA)/2);
+      g.add(lid);
+    }
+  }
+  // 굴뚝 (금색 밴드) · 브리지
+  var fn = new THREE.Mesh(new THREE.CylinderGeometry(6.0, 8.4, 15, 14),
+    new THREE.MeshStandardMaterial({color:0x16375c, roughness:0.45, metalness:0.15}));
+  fn.position.set(0, TOP + 7.0, -SHIP_L*0.16);
+  fn.rotation.x = -0.08;
+  g.add(fn);
+  var fb = new THREE.Mesh(new THREE.CylinderGeometry(6.6, 7.1, 2.6, 14),
+    new THREE.MeshStandardMaterial({color:0xC9A227, roughness:0.32, metalness:0.6}));
+  fb.position.set(0, TOP + 9.6, -SHIP_L*0.157);
+  fb.rotation.x = -0.08;
+  g.add(fb);
+  var br = new THREE.Mesh(new THREE.BoxGeometry(SHIP_B*0.86, DECK_H*0.86, 8), glassMat);
+  br.position.set(0, 8*DECK_H + DECK_H*0.5, SHIP_L*0.275);
+  g.add(br);
+  var td = new THREE.Mesh(new THREE.BoxGeometry(SHIP_B*0.58, 0.5, SHIP_L*0.30),
+    new THREE.MeshStandardMaterial({color:0xd9c9a4, roughness:0.85}));
+  td.position.set(0, TOP + 0.25, -SHIP_L*0.01);
+  g.add(td);
+
+  g.traverse(function(o){ if (o.isMesh) o.castShadow = false; });
+  g.position.set(-150, 2, 2050);      // 흘수선이 해수면(y=-9)에 오도록
+  // 선수를 진행 방향(+x)으로 돌린다 → 화면에서는 오른쪽에서 왼쪽으로 항해
+  g.rotation.y = Math.PI/2 - 0.22;
+  g.scale.setScalar(1.15);
+  sceneC.add(g);
+  return g;
+})();
+
+/* ---------- 날아가는 항공기 — 2장(활주로)의 787-9 와 같은 기체 ----------
+   본편 기체의 주요 부품(동체·주익·레이크드 윙팁·미익·나셀)을 그대로 복제 */
+var farJet = (function(){
+  var g = new THREE.Group();
+  for (var i=0; i<plane.children.length; i++){
+    var o = plane.children[i];
+    if (o.isMesh && o.userData && o.userData.simple){
+      var cl = o.clone();
+      if (o.userData.wing) cl.rotation.z = o.rotation.z * 1.75;   // 비행 중 날개 휨
+      cl.castShadow = false;
+      g.add(cl);
+    }
+  }
+  g.scale.setScalar(1.6);        // 원경에서도 형태가 읽히도록
+  g.position.set(-164, 266, 1172);
+  sceneC.add(g);
+  return g;
+})();
+// 스케일감을 주는 원경 소형 선박
+[[-1750, 2900, 0.30, 0.6], [1450, 3300, 0.22, -0.4]].forEach(function(v){
+  var sv = new THREE.Group();
+  sv.add(new THREE.Mesh(new THREE.BoxGeometry(330, 20, 36),
+    new THREE.MeshStandardMaterial({color:0x203a52, roughness:0.6})));
+  var su = new THREE.Mesh(new THREE.BoxGeometry(130, 26, 26),
+    new THREE.MeshStandardMaterial({color:0xdfe8f0, roughness:0.5}));
+  su.position.set(-40, 22, 0); sv.add(su);
+  sv.position.set(v[0], 2, v[1]);
+  sv.rotation.y = v[3];
+  sv.scale.setScalar(v[2]);
+  sceneC.add(sv);
+});
+
+var jetTrail = [];
+for (var jt=0; jt<11; jt++){
+  var tr = new THREE.Sprite(new THREE.SpriteMaterial({map:cloudT, color:0xffffff,
+    transparent:true, opacity:0.0, depthWrite:false}));
+  var ts = 30 + jt*17;
+  tr.scale.set(ts, ts*0.24, 1);
+  sceneC.add(tr); jetTrail.push(tr);
+}
+
+/* ============================================================
+   해안 곶과 터널 — 선로가 그냥 끊기지 않고 산으로 들어간다
+   (이탈리아 해안선 철도의 전형적인 모습)
+   ============================================================ */
+(function(){
+  // 울퉁불퉁한 언덕 (구를 변형)
+  var mg = new THREE.SphereGeometry(1, 72, 40);
+  var mp = mg.attributes.position;
+  for (var i=0;i<mp.count;i++){
+    var x = mp.getX(i), y = mp.getY(i), z2 = mp.getZ(i);
+    var n = 1
+      + 0.150*Math.sin(x*6.1)*Math.cos(z2*4.3)
+      + 0.095*Math.sin(z2*8.7 + x*3.1)
+      + 0.055*Math.sin(y*11.3 + z2*6.9);
+    mp.setXYZ(i, x*n, y*n, z2*n);
+  }
+  mg.computeVertexNormals();
+  // 텍스처를 구(球) UV 에 촘촘히 반복하면 가로줄 무늬가 생긴다 — 반복을 크게 낮춰 얼룩만 남긴다
+  var mtex = fieldTex(); mtex.repeat.set(5, 2.4);
+  var mound = new THREE.Mesh(mg, new THREE.MeshStandardMaterial({
+    map:mtex, color:0x77853f, roughness:0.98}));
+  mound.scale.set(262, 104, 210);
+  mound.position.set(-10, -16, 845);
+  mound.castShadow = true; mound.receiveShadow = true;
+  sceneC.add(mound);
+  // 곶 위 사이프러스 몇 그루 (스케일 감)
+  for (var c=0;c<10;c++){
+    var cx2 = -200 + c*42 + Math.random()*18;
+    var cz2 = 780 + Math.random()*90;
+    // 타원체 표면 높이를 정확히 계산해 나무를 앉힌다
+    var q = 1 - Math.pow((cx2+10)/262, 2) - Math.pow((cz2-845)/210, 2);
+    if (q <= 0.04) continue;
+    var cy2 = -16 + 104*Math.sqrt(q)*0.97;
+    var cm = new THREE.Mesh(cypBase, c%2 ? cypMatD : cypMatL);
+    cm.scale.setScalar(1.0 + Math.random()*0.5);
+    cm.position.set(cx2, cy2, cz2);
+    cm.castShadow = true;
+    sceneC.add(cm);
+  }
+
+  // 터널 포털 (석조 전면 + 아치 개구부)
+  var stoneM = new THREE.MeshStandardMaterial({color:0x9c9384, roughness:0.92});
+  var face = new THREE.Mesh(new THREE.BoxGeometry(46, 21, 5), stoneM);
+  face.position.set(BAL_CX, 8.5, 712);
+  face.castShadow = true;
+  sceneC.add(face);
+  var cap = new THREE.Mesh(new THREE.BoxGeometry(50, 1.8, 6.4), stoneM);
+  cap.position.set(BAL_CX, 19.4, 712);
+  sceneC.add(cap);
+  var darkM = new THREE.MeshBasicMaterial({color:0x0a0d11});
+  // 복선이므로 갱구(터널 입구)도 두 개
+  TRK.forEach(function(tx){
+    var hole = new THREE.Mesh(new THREE.BoxGeometry(9.6, 8.6, 7), darkM);
+    hole.position.set(tx, 4.6, 710);
+    sceneC.add(hole);
+    var arch = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.8, 4.8, 7, 18, 1, false, 0, Math.PI), darkM);
+    arch.rotation.x = Math.PI/2;
+    arch.rotation.z = Math.PI/2;
+    arch.position.set(tx, 8.9, 710);
+    sceneC.add(arch);
+    // 아치 테두리
+    var rim = new THREE.Mesh(new THREE.TorusGeometry(5.3, 0.55, 8, 20, Math.PI), stoneM);
+    rim.position.set(tx, 8.9, 714.6);
+    sceneC.add(rim);
+    var jamb = new THREE.Mesh(new THREE.BoxGeometry(1.1, 8.6, 1.1), stoneM);
+    jamb.position.set(tx - 5.3, 4.6, 714.6); sceneC.add(jamb);
+    var jamb2 = jamb.clone(); jamb2.position.x = tx + 5.3; sceneC.add(jamb2);
+  });
+})();
+
+/* ============================================================
+   유럽 해안 휴양 도시 (폴란드 소포트 풍)
+   넓은 모래사장 · 바다로 뻗은 긴 목조 몰로와 요트 계류장 ·
+   구리 돔을 얹은 스파 건축 · 가을빛 가로수 산책로
+   ============================================================ */
+(function(){
+  var TX = -540;                       // 마을 중심 x
+  var wl = coastZ(TX);                 // 물가 z (약 1178)
+
+  /* ---------- 모래사장 (해안선을 따라 완만하게 경사) ---------- */
+  (function(){
+    var pos = [], idx = [], uv = [], n = 44;
+    for (var i=0;i<=n;i++){
+      var bx = -960 + i*(820/n), cz = coastZ(bx);
+      pos.push(bx, 2.6, cz - 88);      // 육지 쪽
+      pos.push(bx, -9.6, cz + 26);     // 물 쪽
+      uv.push(i/n, 0, i/n, 1);
+    }
+    for (i=0;i<n;i++){
+      var a = i*2;
+      idx.push(a, a+2, a+1, a+1, a+2, a+3);
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    var sand = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+      color:0xe6d7b0, roughness:0.97, side:THREE.DoubleSide}));
+    sand.receiveShadow = true;
+    sceneC.add(sand);
+  })();
+
+  /* ---------- 몰로 (바다로 뻗은 긴 목조 부두) ---------- */
+  var deckM = new THREE.MeshStandardMaterial({color:0xcdb896, roughness:0.9});
+  var pileM = new THREE.MeshStandardMaterial({color:0x6e5b45, roughness:0.95});
+  var railM = new THREE.MeshStandardMaterial({color:0xe8e2d4, roughness:0.7});
+  var PZ0 = wl - 40, PZ1 = wl + 400, PY = -3.4;
+  var deck = new THREE.Mesh(new THREE.BoxGeometry(13, 1.8, PZ1 - PZ0), deckM);
+  deck.position.set(TX, PY, (PZ0 + PZ1)/2);
+  deck.castShadow = true; sceneC.add(deck);
+  // 난간 두 줄
+  [-1,1].forEach(function(sd){
+    var rr = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, PZ1 - PZ0), railM);
+    rr.position.set(TX + sd*6.4, PY + 1.6, (PZ0 + PZ1)/2);
+    sceneC.add(rr);
+  });
+  // 교각 (인스턴싱)
+  (function(){
+    var N = 60, im = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.55, 0.55, 13, 6), pileM, N);
+    var mx = new THREE.Matrix4(), k = 0;
+    for (var i=0;i<N/2;i++){
+      var pz = PZ0 + 6 + i*((PZ1-PZ0-12)/(N/2-1));
+      mx.makeTranslation(TX - 5.2, PY - 6.5, pz); im.setMatrixAt(k++, mx);
+      mx.makeTranslation(TX + 5.2, PY - 6.5, pz); im.setMatrixAt(k++, mx);
+    }
+    im.instanceMatrix.needsUpdate = true; sceneC.add(im);
+  })();
+  // 몰로 끝 넓은 데크 + 계류장
+  var head = new THREE.Mesh(new THREE.BoxGeometry(96, 1.8, 34), deckM);
+  head.position.set(TX, PY, PZ1 - 6); head.castShadow = true; sceneC.add(head);
+  var armA = new THREE.Mesh(new THREE.BoxGeometry(9, 1.5, 150), deckM);
+  armA.position.set(TX + 52, PY - 0.4, PZ1 - 78); sceneC.add(armA);
+  var armB = new THREE.Mesh(new THREE.BoxGeometry(120, 1.5, 8), deckM);
+  armB.position.set(TX + 112, PY - 0.4, PZ1 - 150); sceneC.add(armB);
+  // 계류 요트 (인스턴싱)
+  (function(){
+    var N = 22;
+    var hullI = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+      new THREE.MeshStandardMaterial({color:0xf6f9fc, roughness:0.5}), N);
+    var mastI = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+      new THREE.MeshStandardMaterial({color:0xdfe6ee, roughness:0.6}), N);
+    var mx = new THREE.Matrix4(), q = new THREE.Quaternion(),
+        pos = new THREE.Vector3(), scl = new THREE.Vector3(), eu = new THREE.Euler();
+    for (var i=0;i<N;i++){
+      var side = i < 11 ? 1 : -1;
+      var j = i % 11;
+      var ox = TX + 62 + j*11 + Math.random()*4;
+      var oz = PZ1 - 84 + side*13 + Math.random()*6;
+      eu.set(0, side>0 ? 0.06 : -0.06, 0); q.setFromEuler(eu);
+      pos.set(ox, -7.6, oz); scl.set(3.0, 2.0, 11);
+      mx.compose(pos, q, scl); hullI.setMatrixAt(i, mx);
+      pos.set(ox, -2.0, oz - 0.5); scl.set(0.5, 12 + Math.random()*5, 0.5);
+      mx.compose(pos, q, scl); mastI.setMatrixAt(i, mx);
+    }
+    hullI.instanceMatrix.needsUpdate = true; mastI.instanceMatrix.needsUpdate = true;
+    sceneC.add(hullI); sceneC.add(mastI);
+  })();
+
+  /* ---------- 스파 건축 (붉은 기와 + 구리 돔) ---------- */
+  var creamM  = new THREE.MeshStandardMaterial({color:0xf3ead2, roughness:0.85});
+  var tileM   = new THREE.MeshStandardMaterial({color:0xbf5a33, roughness:0.82});
+  var copperM = new THREE.MeshStandardMaterial({color:0x5f9c8a, roughness:0.55, metalness:0.35});
+  function block(bx, bz, w, h, d){
+    var y = groundY(bx, bz);
+    var b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), creamM);
+    b.position.set(bx, y + h/2, bz); b.castShadow = true; b.receiveShadow = true;
+    sceneC.add(b);
+    var rf = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w,d)*0.66, h*0.42, 4), tileM);
+    rf.rotation.y = Math.PI/4;
+    rf.position.set(bx, y + h + h*0.19, bz); rf.castShadow = true;
+    sceneC.add(rf);
+    return y;
+  }
+  function dome(bx, by, bz, r){
+    var d1 = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10, 0, Math.PI*2, 0, Math.PI*0.52), copperM);
+    d1.scale.y = 1.15; d1.position.set(bx, by, bz); sceneC.add(d1);
+    var fin = new THREE.Mesh(new THREE.ConeGeometry(r*0.28, r*0.85, 8), copperM);
+    fin.position.set(bx, by + r*1.28, bz); sceneC.add(fin);
+  }
+  // 본관
+  var gy0 = block(TX - 78, wl - 128, 84, 19, 34);
+  dome(TX - 108, gy0 + 21, wl - 128, 9);
+  dome(TX - 48,  gy0 + 21, wl - 128, 9);
+  block(TX - 78, wl - 168, 46, 15, 26);
+  // 시계탑 (소포트 등대풍 — 크림색 몸통 + 구리 큐폴라)
+  (function(){
+    var tx2 = TX + 66, tz2 = wl - 120, ty = groundY(tx2, tz2);
+    var body = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 6.6, 40, 8), creamM);
+    body.position.set(tx2, ty + 20, tz2); body.castShadow = true; sceneC.add(body);
+    var bal = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 3.2, 8), creamM);
+    bal.position.set(tx2, ty + 41, tz2); sceneC.add(bal);
+    var cup = new THREE.Mesh(new THREE.SphereGeometry(6.2, 14, 9, 0, Math.PI*2, 0, Math.PI*0.5), copperM);
+    cup.scale.y = 1.5; cup.position.set(tx2, ty + 43, tz2); sceneC.add(cup);
+    var spr = new THREE.Mesh(new THREE.ConeGeometry(1.6, 8, 8), copperM);
+    spr.position.set(tx2, ty + 56, tz2); sceneC.add(spr);
+  })();
+  // 해변 앞 파빌리온 (붉은 지붕 흰 건물)
+  block(TX - 8,  wl - 66, 30, 10, 18);
+  block(TX + 118, wl - 74, 26, 9, 16);
+  block(TX - 168, wl - 78, 24, 9, 15);
+
+  /* ---------- 주택가 (인스턴싱) ---------- */
+  (function(){
+    var slots = [], r, k;
+    for (r=0; r<6; r++){
+      for (k=0; k<13; k++){
+        var hx = TX - 300 + k*48 + (r%2)*22 + Math.random()*12;
+        var hz = wl - 200 - r*38 + Math.random()*16;
+        var hy = groundY(hx, hz);
+        if (hy < -2.5) continue;
+        slots.push([hx, hy, hz, 9 + Math.random()*7, 9 + Math.random()*8, 8 + Math.random()*6]);
+      }
+    }
+    var cols = [0xf2e8d0, 0xe8d8b4, 0xf0dcc0, 0xe4dcc8];
+    var per = Math.ceil(slots.length / cols.length);
+    var walls = cols.map(function(c){
+      var im = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+        new THREE.MeshStandardMaterial({color:c, roughness:0.88}), per);
+      im.count = 0; im.castShadow = true; return im;
+    });
+    var roofs = new THREE.InstancedMesh(new THREE.ConeGeometry(0.76, 0.44, 4),
+      new THREE.MeshStandardMaterial({color:0xbf5a33, roughness:0.82}), slots.length);
+    roofs.castShadow = true;
+    var mx = new THREE.Matrix4(), q = new THREE.Quaternion(),
+        pos = new THREE.Vector3(), scl = new THREE.Vector3(), eu = new THREE.Euler();
+    for (var i=0;i<slots.length;i++){
+      var sl = slots[i], yaw = (Math.random()-0.5)*0.36;
+      eu.set(0, yaw, 0); q.setFromEuler(eu);
+      var im = walls[i % cols.length];
+      pos.set(sl[0], sl[1] + sl[4]/2, sl[2]); scl.set(sl[3], sl[4], sl[5]);
+      mx.compose(pos, q, scl); im.setMatrixAt(im.count++, mx);
+      eu.set(0, yaw + Math.PI/4, 0); q.setFromEuler(eu);
+      pos.set(sl[0], sl[1] + sl[4] + sl[4]*0.11, sl[2]);
+      scl.set(sl[3]*1.18, sl[4]*0.44, sl[5]*1.18);
+      mx.compose(pos, q, scl); roofs.setMatrixAt(i, mx);
+    }
+    walls.forEach(function(im){ im.instanceMatrix.needsUpdate = true; sceneC.add(im); });
+    roofs.instanceMatrix.needsUpdate = true; sceneC.add(roofs);
+  })();
+
+  /* ---------- 가을빛 가로수 · 공원 (인스턴싱 3색) ---------- */
+  (function(){
+    var cols = [0x4e7a30, 0x8d9b34, 0xc07f33];
+    var spots = [];
+    // 해안 산책로 가로수
+    for (var i=0;i<58;i++){
+      var px = TX - 330 + i*13 + Math.random()*6;
+      var pz = wl - 104 + (i%2)*11 + Math.random()*7;
+      spots.push([px, groundY(px, pz), pz, 4.4 + Math.random()*3.4]);
+    }
+    // 공원 수목
+    for (i=0;i<70;i++){
+      var qx = TX - 300 + Math.random()*560;
+      var qz = wl - 250 + Math.random()*130;
+      var qy = groundY(qx, qz);
+      if (qy < -2) continue;
+      spots.push([qx, qy, qz, 3.8 + Math.random()*4.2]);
+    }
+    var per = Math.ceil(spots.length / cols.length);
+    var trunkM = new THREE.MeshStandardMaterial({color:0x5b4a35, roughness:0.9});
+    var canopies = cols.map(function(c){
+      var im = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6),
+        new THREE.MeshStandardMaterial({color:c, roughness:0.92}), per);
+      im.count = 0; im.castShadow = true; return im;
+    });
+    var trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.30, 0.42, 1, 5),
+      trunkM, spots.length);
+    var mx = new THREE.Matrix4(), q = new THREE.Quaternion(),
+        pos = new THREE.Vector3(), scl = new THREE.Vector3();
+    for (i=0;i<spots.length;i++){
+      var sp = spots[i], rr = sp[3];
+      var im = canopies[i % cols.length];
+      pos.set(sp[0], sp[1] + rr*1.5, sp[2]); scl.set(rr, rr*0.92, rr);
+      mx.compose(pos, q, scl); im.setMatrixAt(im.count++, mx);
+      pos.set(sp[0], sp[1] + rr*0.7, sp[2]); scl.set(1, rr*1.5, 1);
+      mx.compose(pos, q, scl); trunks.setMatrixAt(i, mx);
+    }
+    canopies.forEach(function(im){ im.instanceMatrix.needsUpdate = true; sceneC.add(im); });
+    trunks.instanceMatrix.needsUpdate = true; sceneC.add(trunks);
+  })();
+
+  /* ---------- 산책로 · 잔디 · 해변 천막 ---------- */
+  (function(){
+    var walkM = new THREE.MeshStandardMaterial({color:0xdcd6c4, roughness:0.95});
+    for (var i=0;i<9;i++){
+      var wx = TX - 330 + i*84;
+      var wz = coastZ(wx) - 96;
+      var seg = new THREE.Mesh(new THREE.BoxGeometry(92, 0.8, 11), walkM);
+      seg.position.set(wx, groundY(wx, wz) + 0.6, wz);
+      seg.rotation.y = -0.0009*240*Math.cos(wx*0.0009);
+      sceneC.add(seg);
+    }
+    var lawnM = new THREE.MeshStandardMaterial({color:0x5f8a3c, roughness:0.95});
+    [[TX-190, wl-215, 150, 62],[TX+60, wl-205, 120, 54],[TX-60, wl-278, 190, 48]].forEach(function(L){
+      var y = groundY(L[0], L[1]);
+      var lw = new THREE.Mesh(new THREE.BoxGeometry(L[2], 0.7, L[3]), lawnM);
+      lw.position.set(L[0], y + 0.5, L[1]);
+      sceneC.add(lw);
+    });
+    // 해변 천막
+    var tentM = new THREE.MeshStandardMaterial({color:0xfbfbf8, roughness:0.7});
+    for (i=0;i<6;i++){
+      var tx3 = TX - 150 + i*66 + Math.random()*18;
+      var tz3 = coastZ(tx3) - 44;
+      var tt = new THREE.Mesh(new THREE.ConeGeometry(6.5, 6, 4), tentM);
+      tt.rotation.y = Math.PI/4;
+      tt.position.set(tx3, -1.4, tz3);
+      sceneC.add(tt);
+    }
+    // 주차된 차 (아주 작은 점처럼 보이지만 도시 느낌을 만든다)
+    var carI = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+      new THREE.MeshStandardMaterial({color:0xb9bec6, roughness:0.5, metalness:0.4}), 34);
+    var mx = new THREE.Matrix4(), q = new THREE.Quaternion(),
+        pos = new THREE.Vector3(), scl = new THREE.Vector3();
+    for (i=0;i<34;i++){
+      var cx3 = TX - 300 + i*19 + Math.random()*5;
+      var cz3 = coastZ(cx3) - 112 + (i%2)*5;
+      pos.set(cx3, groundY(cx3, cz3) + 1.1, cz3); scl.set(2.0, 1.6, 4.6);
+      mx.compose(pos, q, scl); carI.setMatrixAt(i, mx);
+    }
+    carI.instanceMatrix.needsUpdate = true; sceneC.add(carI);
+  })();
+})();
+
+/* ============================================================
+   해안 철도 — 마지막 컷에서 열차가 달리는 구간
+   (해안선에 접하는 직선. 마을과 해변 사이를 지난다)
+   ============================================================ */
+/* 주의 — 이 블록은 아래 "도상·침목·레일"에서 만드는 재료(railMat·sleeperGeo·GAUGE 등)를
+   그대로 쓴다. 그래서 정의가 끝난 뒤에 호출한다 (파일 아래쪽 buildCoastRail() 참고). */
+function buildCoastRail(){
+  var LEN = 1400, HALF = LEN/2;
+  var grp = new THREE.Group();
+  grp.position.copy(CT_O);
+  grp.rotation.y = CT_YAW;
+  // 도상 (본선과 같은 복선 폭)
+  var bal = new THREE.Mesh(new THREE.PlaneGeometry(BAL_W, LEN),
+    new THREE.MeshStandardMaterial({map:ballastTex(), roughness:0.98, color:0xa89c86}));
+  bal.rotation.x = -Math.PI/2; bal.position.set(BAL_CX, 0.12, 0); bal.receiveShadow = true;
+  grp.add(bal);
+  TRK.forEach(function(tx){
+    // 레일
+    [-1,1].forEach(function(sd){
+      var r = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.22, LEN), railMat);
+      r.position.set(tx + sd*GAUGE/2, 0.44, 0); grp.add(r);
+      var w = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.20, LEN),
+        new THREE.MeshStandardMaterial({color:0x5c5347, roughness:0.85}));
+      w.position.set(tx + sd*GAUGE/2, 0.27, 0); grp.add(w);
+    });
+    // 침목
+    var N = 560, im = new THREE.InstancedMesh(sleeperGeo, sleeperMat, N), mx = new THREE.Matrix4();
+    for (var i=0;i<N;i++){
+      mx.makeTranslation(tx + (Math.random()-0.5)*0.06, 0.21, -HALF + i*(LEN/(N-1)));
+      im.setMatrixAt(i, mx);
+    }
+    im.instanceMatrix.needsUpdate = true; im.receiveShadow = true; grp.add(im);
+  });
+  // 전차선 지주 + 전선 (중앙주)
+  (function(){
+    var N = 34, zs = [], PX = -TRK_SEP/2;
+    for (var i=0;i<N;i++) zs.push(-HALF + 20 + i*((LEN-40)/(N-1)));
+    var poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.20, 9.2, 8), poleMat, N);
+    var arms  = new THREE.InstancedMesh(new THREE.BoxGeometry(TRK_SEP + 2.6, 0.16, 0.16), poleMat, N);
+    var mx = new THREE.Matrix4();
+    for (i=0;i<N;i++){
+      mx.makeTranslation(PX, 4.6, zs[i]); poles.setMatrixAt(i, mx);
+      mx.makeTranslation(PX, 8.6, zs[i]); arms.setMatrixAt(i, mx);
+    }
+    poles.instanceMatrix.needsUpdate = true; arms.instanceMatrix.needsUpdate = true;
+    poles.castShadow = true;
+    grp.add(poles); grp.add(arms);
+    var wp = [], wp2 = [], wp3 = [];
+    for (i=0;i<N;i++){
+      wp.push(new THREE.Vector3(TRK[0], 7.5, zs[i]));
+      wp2.push(new THREE.Vector3(TRK[0], 6.2, zs[i]));
+      wp3.push(new THREE.Vector3(TRK[1], 6.2, zs[i]));
+    }
+    grp.add(wire(wp, 0x3f3d38, 0.85));
+    grp.add(wire(wp2, 0x3f3d38, 0.75));
+    grp.add(wire(wp3, 0x3f3d38, 0.70));
+  })();
+  sceneC.add(grp);
+}
+
+/* ---------- 원경 산맥 (층층이 물러나는 능선) ---------- */
+[
+  {w:14000, z: 3600, base:-14, top:118, color:0x93bcd8, f1:1.9, f2:5.2, p1:0.4, p2:2.2},
+  {w:11000, z:-2600, base:-10, top:430, color:0x8ab5d6, f1:2.6, f2:6.3, p1:1.9, p2:4.4},
+  {w: 9000, z:-1650, base:-10, top:250, color:0x8fae6a, f1:3.1, f2:7.7, p1:5.0, p2:1.4},
+  {w: 7200, z: -980, base:-10, top:150, color:0x87a252, f1:4.9, f2:12.1, p1:0.9, p2:3.1}
+].forEach(function(o){ sceneC.add(ridgeCurtain(o)); });
+
+/* ---------- 도상 · 침목 · 레일 ---------- */
+function ballastTex(){
+  var W=256,H=256,c=cnv(W,H),x=c.getContext('2d');
+  x.fillStyle='#7d7466'; x.fillRect(0,0,W,H);
+  for(var i=0;i<2400;i++){
+    var g=88+Math.random()*70|0;
+    x.fillStyle='rgba('+g+','+(g-8)+','+(g-22)+',0.85)';
+    x.beginPath(); x.arc(Math.random()*W, Math.random()*H, 1.2+Math.random()*3.2, 0, Math.PI*2); x.fill();
+  }
+  noiseInto(x,W,H,30);
+  return tex(c, 10, 420);
+}
+var ballast = new THREE.Mesh(new THREE.PlaneGeometry(BAL_W, 5600),
+  new THREE.MeshStandardMaterial({map:ballastTex(), roughness:0.98, color:0xa89c86}));
+ballast.rotation.x = -Math.PI/2;
+ballast.position.set(BAL_CX, 0.12, -1900);
+ballast.receiveShadow = true;
+sceneC.add(ballast);
+// 도상 어깨 (자갈이 흙으로 흘러내리는 경사면)
+// 지오메트리를 먼저 눕힌 뒤 선로 축(z)을 중심으로 기울인다 — 회전 순서를 헷갈리지 않게
+[-1,1].forEach(function(sd){
+  var sg = new THREE.PlaneGeometry(3.6, 5600);
+  sg.rotateX(-Math.PI/2);
+  var sh = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({
+    map:ballastTex(), roughness:1.0, color:0x8e8474, side:THREE.DoubleSide}));
+  sh.rotation.z = -sd*0.34;
+  sh.position.set(BAL_CX + sd*(BAL_W/2 + 1.6), -0.20, -1900);
+  sh.receiveShadow = true;
+  sceneC.add(sh);
+});
+
+var railMat = new THREE.MeshStandardMaterial({color:0x8d949a, roughness:0.28, metalness:0.85});
+var sleeperGeo = new THREE.BoxGeometry(GAUGE + 1.45, 0.24, 0.30);
+var sleeperMat = new THREE.MeshStandardMaterial({color:0x6b5a45, roughness:0.92});
+var mtx = new THREE.Matrix4();
+TRK.forEach(function(tx){
+  [-1,1].forEach(function(sd){
+    var r = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.22, 5600), railMat);
+    r.position.set(tx + sd*GAUGE/2, 0.44, -1900);
+    sceneC.add(r);
+    var web = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.20, 5600),
+      new THREE.MeshStandardMaterial({color:0x5c5347, roughness:0.85}));
+    web.position.set(tx + sd*GAUGE/2, 0.27, -1900);
+    sceneC.add(web);
+  });
+  // 침목 (인스턴싱)
+  var NSL = 1700;
+  var sleepers = new THREE.InstancedMesh(sleeperGeo, sleeperMat, NSL);
+  for (var s=0;s<NSL;s++){
+    mtx.makeTranslation(tx + (Math.random()-0.5)*0.06, 0.21, 880 - s*2.2);
+    sleepers.setMatrixAt(s, mtx);
+  }
+  sleepers.instanceMatrix.needsUpdate = true;
+  sleepers.receiveShadow = true;
+  sceneC.add(sleepers);
+});
+
+// 전차선 지주 + 전선 — 복선 가운데에 서서 양쪽으로 팔을 뻗는 중앙주(中央柱)
+var poleMat = new THREE.MeshStandardMaterial({color:0x6d6b62, roughness:0.7, metalness:0.3});
+var wirePts = [], wirePts2 = [], wirePts3 = [];
+(function(){
+  var zs = [], PX = -TRK_SEP/2;
+  for (var pz=660; pz>-3400; pz-=42){
+    zs.push(pz);
+    wirePts.push(new THREE.Vector3(TRK[0], 7.5, pz));
+    wirePts2.push(new THREE.Vector3(TRK[0], 6.2, pz));
+    wirePts3.push(new THREE.Vector3(TRK[1], 6.2, pz));
+  }
+  var poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.20, 9.2, 8), poleMat, zs.length);
+  var arms  = new THREE.InstancedMesh(new THREE.BoxGeometry(TRK_SEP + 2.6, 0.16, 0.16), poleMat, zs.length);
+  var brace = new THREE.InstancedMesh(new THREE.BoxGeometry(TRK_SEP + 1.4, 0.10, 0.10), poleMat, zs.length);
+  var ins   = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.11, 0.36, 6),
+    new THREE.MeshStandardMaterial({color:0xcfd4d9, roughness:0.4}), zs.length*2);
+  var mx = new THREE.Matrix4();
+  for (var i=0;i<zs.length;i++){
+    mx.makeTranslation(PX, 4.6, zs[i]);      poles.setMatrixAt(i, mx);
+    mx.makeTranslation(PX, 8.6, zs[i]);      arms.setMatrixAt(i, mx);
+    mx.makeTranslation(PX, 7.05, zs[i]);     brace.setMatrixAt(i, mx);
+    mx.makeTranslation(TRK[0], 8.34, zs[i]); ins.setMatrixAt(i*2, mx);
+    mx.makeTranslation(TRK[1], 8.34, zs[i]); ins.setMatrixAt(i*2+1, mx);
+  }
+  poles.instanceMatrix.needsUpdate = true;
+  arms.instanceMatrix.needsUpdate = true;
+  brace.instanceMatrix.needsUpdate = true;
+  ins.instanceMatrix.needsUpdate = true;
+  poles.castShadow = true; arms.castShadow = true;
+  sceneC.add(poles); sceneC.add(arms); sceneC.add(brace); sceneC.add(ins);
+})();
+function wire(pts, col, op){
+  var g = new THREE.BufferGeometry().setFromPoints(pts);
+  return new THREE.Line(g, new THREE.LineBasicMaterial({color:col, transparent:true, opacity:op}));
+}
+sceneC.add(wire(wirePts, 0x3f3d38, 0.85));
+sceneC.add(wire(wirePts2, 0x3f3d38, 0.75));
+sceneC.add(wire(wirePts3, 0x3f3d38, 0.70));
+
+// 재료가 모두 준비되었으니 해안 구간 복선을 세운다
+buildCoastRail();
+
+// 선로변 표지 · 울타리 (스쳐 지나가며 속도감을 만든다)
+var signMat = new THREE.MeshStandardMaterial({color:0xd8d5cc, roughness:0.7});
+(function(){
+  var zs = [];
+  for (var sz=620; sz>-3000; sz-=88) zs.push(sz);
+  var sPost = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07,0.07,1.9,6), poleMat, zs.length);
+  var sPlate= new THREE.InstancedMesh(new THREE.BoxGeometry(0.62,0.42,0.05), signMat, zs.length);
+  var mx = new THREE.Matrix4();
+  for (var i=0;i<zs.length;i++){
+    mx.makeTranslation(15.2, 1.05, zs[i]); sPost.setMatrixAt(i, mx);
+    mx.makeTranslation(15.2, 2.10, zs[i]); sPlate.setMatrixAt(i, mx);
+  }
+  sPost.instanceMatrix.needsUpdate = true; sPlate.instanceMatrix.needsUpdate = true;
+  sceneC.add(sPost); sceneC.add(sPlate);
+})();
+
+/* ---------- 선로변 철제 울타리 (복선 양옆으로 끝없이 이어진다) ---------- */
+(function(){
+  var fMat = new THREE.MeshStandardMaterial({color:0x8f9aa2, roughness:0.6, metalness:0.35});
+  [BAL_CX + BAL_W/2 + 5.0, BAL_CX - BAL_W/2 - 5.0].forEach(function(fx){
+    var zs = [];
+    for (var fz=640; fz>-3200; fz-=9) zs.push(fz);
+    var posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05,0.05,1.35,5), fMat, zs.length);
+    var mx = new THREE.Matrix4();
+    for (var i=0;i<zs.length;i++){ mx.makeTranslation(fx, 0.68, zs[i]); posts.setMatrixAt(i, mx); }
+    posts.instanceMatrix.needsUpdate = true;
+    sceneC.add(posts);
+    [0.55, 1.15].forEach(function(hy){
+      var rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 3840), fMat);
+      rail.position.set(fx, hy, -1280);
+      sceneC.add(rail);
+    });
+  });
+})();
+
+/* ---------- 사이프러스 · 농가 ---------- */
+function cypressGeo(h, r){
+  var pts = [];
+  for (var i=0;i<=16;i++){
+    var t = i/16;
+    pts.push(new THREE.Vector2(Math.max(0.03, r*Math.pow(Math.sin(Math.pow(t,0.72)*Math.PI), 0.85)*(1-t*0.15)), t*h));
+  }
+  return new THREE.LatheGeometry(pts, 12);
+}
+var cypMatD = new THREE.MeshStandardMaterial({color:0x2b5a20, roughness:0.9});
+var cypMatL = new THREE.MeshStandardMaterial({color:0x51872a, roughness:0.9});
+var cypBase = cypressGeo(10, 1.5);      // 기준 나무 1개만 만들고 스케일로 변형
+var cypD = [], cypL = [];
+function addCypress(x, z, h){
+  (Math.random()<0.5 ? cypD : cypL).push([x, groundY(x, z), z, h/10]);
+}
+function buildCypress(){
+  [[cypD, cypMatD],[cypL, cypMatL]].forEach(function(pair){
+    var list = pair[0];
+    if (!list.length) return;
+    var im = new THREE.InstancedMesh(cypBase, pair[1], list.length);
+    var mx = new THREE.Matrix4(), q = new THREE.Quaternion(),
+        pos = new THREE.Vector3(), sc = new THREE.Vector3();
+    for (var i=0;i<list.length;i++){
+      q.setFromEuler(new THREE.Euler(0, Math.random()*3.1, 0));
+      pos.set(list[i][0], list[i][1], list[i][2]);
+      sc.set(list[i][3]*(0.9+Math.random()*0.2), list[i][3], list[i][3]*(0.9+Math.random()*0.2));
+      mx.compose(pos, q, sc);
+      im.setMatrixAt(i, mx);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    im.castShadow = true;
+    sceneC.add(im);
+  });
+}
+for (var ti=0; ti<130; ti++){
+  var side = Math.random()<0.5 ? -1 : 1;
+  addCypress(side*(27 + Math.random()*205), 780 - Math.random()*3200, 7 + Math.random()*13);
+}
+// 가로수길
+for (var ai=0; ai<16; ai++){
+  addCypress(-46, 320 - ai*34, 11+Math.random()*4);
+  addCypress(-58, 308 - ai*34, 10+Math.random()*4);
+}
+// 카메라 근처 큰 나무 (구도용)
+addCypress(-32, -30, 22); addCypress(40, 18, 19);
+addCypress(-36, -150, 25); addCypress(46, -92, 21);
+buildCypress();
+// 농가
+var farmMat = new THREE.MeshStandardMaterial({color:0xdfb877, roughness:0.9});
+var roofMat = new THREE.MeshStandardMaterial({color:0xad4526, roughness:0.85});
+function farmhouse(x,z,s){
+  var gy = groundY(x, z);
+  var b = new THREE.Mesh(new THREE.BoxGeometry(12*s, 8*s, 9*s), farmMat);
+  b.position.set(x, gy+4*s, z); b.castShadow=true; sceneC.add(b);
+  var r = new THREE.Mesh(new THREE.ConeGeometry(9.6*s, 3.6*s, 4), roofMat);
+  r.rotation.y = Math.PI/4;
+  r.position.set(x, gy+9.6*s, z); sceneC.add(r);
+}
+farmhouse(-150, 480, 1.2); farmhouse(180, -330, 1.0); farmhouse(-260, -980, 1.4);
+farmhouse(210, 140, 0.9);  farmhouse(-330, -1500, 1.1);
+
+/* ---------- 포도밭 (인스턴싱) ---------- */
+(function(){
+  var postGeo = new THREE.BoxGeometry(0.16, 1.9, 0.16);
+  var postMat = new THREE.MeshStandardMaterial({color:0x6d5f4a, roughness:0.9});
+  var vineGeo = new THREE.BoxGeometry(0.9, 1.15, 5.6);
+  var vineMat = new THREE.MeshStandardMaterial({color:0x4c7f2a, roughness:0.95});
+  var blocks = [[96,260,14,26,0.16],[-118,-260,12,22,-0.22],[128,-980,16,24,0.1]];
+  var np=0, nv=0, i, r, p;
+  blocks.forEach(function(b){ np += b[2]*b[3]; nv += b[2]*Math.ceil(b[3]/2); });
+  var posts = new THREE.InstancedMesh(postGeo, postMat, np);
+  var vines = new THREE.InstancedMesh(vineGeo, vineMat, nv);
+  var mx = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(),
+      sc = new THREE.Vector3(1,1,1), e = new THREE.Euler();
+  var kp=0, kv=0;
+  blocks.forEach(function(b){
+    var bx=b[0], bz=b[1], rows=b[2], cols=b[3], rot=b[4];
+    for (r=0;r<rows;r++) for (p=0;p<cols;p++){
+      var lx = r*7.2, lz = -p*6.0;
+      var wx = bx + lx*Math.cos(rot) - lz*Math.sin(rot);
+      var wz = bz + lx*Math.sin(rot) + lz*Math.cos(rot);
+      var gy = groundY(wx, wz);
+      e.set(0, rot, 0); q.setFromEuler(e);
+      pos.set(wx, gy+0.95, wz); sc.set(1,1,1);
+      mx.compose(pos, q, sc); posts.setMatrixAt(kp++, mx);
+      if (p%2===0 && kv<nv){
+        pos.set(wx, gy+1.15, wz-2.6);
+        mx.compose(pos, q, sc); vines.setMatrixAt(kv++, mx);
+      }
+    }
+  });
+  posts.instanceMatrix.needsUpdate = true; vines.instanceMatrix.needsUpdate = true;
+  posts.castShadow = false; vines.castShadow = true;
+  sceneC.add(posts); sceneC.add(vines);
+})();
+
+/* ---------- 올리브나무 · 건초더미 ---------- */
+(function(){
+  var N = 46;
+  var canGeo = new THREE.SphereGeometry(2.5, 9, 7);
+  var canMat = new THREE.MeshStandardMaterial({color:0x78974a, roughness:0.95});
+  var trGeo  = new THREE.CylinderGeometry(0.34, 0.46, 2.2, 6);
+  var trMat  = new THREE.MeshStandardMaterial({color:0x5d5040, roughness:0.9});
+  var can = new THREE.InstancedMesh(canGeo, canMat, N);
+  var tru = new THREE.InstancedMesh(trGeo, trMat, N);
+  var mx=new THREE.Matrix4(), q=new THREE.Quaternion(), pos=new THREE.Vector3(), sc=new THREE.Vector3();
+  for (var i=0;i<N;i++){
+    var side = i%2 ? 1 : -1;
+    var x = side*(34 + Math.random()*190), z = 700 - Math.random()*2500;
+    var gy = groundY(x, z), k = 0.8 + Math.random()*0.7;
+    pos.set(x, gy+2.2+k*1.6, z); sc.set(k, k*0.82, k);
+    mx.compose(pos, q, sc); can.setMatrixAt(i, mx);
+    pos.set(x, gy+1.1*k, z); sc.set(k, k, k);
+    mx.compose(pos, q, sc); tru.setMatrixAt(i, mx);
+  }
+  can.instanceMatrix.needsUpdate = true; tru.instanceMatrix.needsUpdate = true;
+  can.castShadow = true;
+  sceneC.add(can); sceneC.add(tru);
+
+  var NB = 26;
+  var bale = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.5, 1.5, 2.0, 12),
+    new THREE.MeshStandardMaterial({color:0xe0c363, roughness:0.95}), NB);
+  for (var b=0;b<NB;b++){
+    var bxx = (b%2?1:-1)*(40 + Math.random()*170), bzz = 700 - Math.random()*2000;
+    pos.set(bxx, groundY(bxx,bzz)+1.5, bzz);
+    q.setFromEuler(new THREE.Euler(0, Math.random()*3, Math.PI/2));
+    sc.set(1,1,1);
+    mx.compose(pos, q, sc); bale.setMatrixAt(b, mx);
+  }
+  bale.instanceMatrix.needsUpdate = true;
+  bale.castShadow = true;
+  sceneC.add(bale);
+})();
+
+/* ---------- 언덕 위 마을 ---------- */
+(function(){
+  var wall = new THREE.MeshStandardMaterial({color:0xe6c485, roughness:0.9});
+  var roof = new THREE.MeshStandardMaterial({color:0xad4526, roughness:0.85});
+  var cx = -430, cz = 790, base = groundY(cx, cz);
+  for (var i=0;i<15;i++){
+    var ox = (Math.random()-0.5)*150, oz = (Math.random()-0.5)*110;
+    var w = 14+Math.random()*16, h = 12+Math.random()*16, d = 12+Math.random()*14;
+    var bx = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wall);
+    bx.position.set(cx+ox, base + h/2 + 12, cz+oz);
+    sceneC.add(bx);
+    var rf = new THREE.Mesh(new THREE.ConeGeometry(w*0.78, 5, 4), roof);
+    rf.rotation.y = Math.PI/4;
+    rf.position.set(cx+ox, base + h + 14.5, cz+oz);
+    sceneC.add(rf);
+  }
+  var tower = new THREE.Mesh(new THREE.BoxGeometry(11, 54, 11), wall);
+  tower.position.set(cx-20, base + 39, cz+14); sceneC.add(tower);
+  var spire = new THREE.Mesh(new THREE.ConeGeometry(8, 13, 4), roof);
+  spire.rotation.y = Math.PI/4;
+  spire.position.set(cx-20, base + 72, cz+14); sceneC.add(spire);
+})();
+
+/* ---------- 돌담 · 흙길 ---------- */
+(function(){
+  var stone = new THREE.MeshStandardMaterial({color:0xa89d86, roughness:0.95});
+  // 드론 병주샷의 카메라가 x≈+37~+52 를 지나므로, 돌담은 그 바깥으로 물린다
+  [[132,420,700,0.06],[-118,-240,880,-0.12],[214,-1000,760,0.2]].forEach(function(w){
+    var m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, w[2]), stone);
+    m.position.set(w[0], groundY(w[0], w[1])+0.75, w[1]);
+    m.rotation.y = w[3];
+    m.castShadow = true;
+    sceneC.add(m);
+  });
+  var road = new THREE.Mesh(new THREE.PlaneGeometry(7, 1500),
+    new THREE.MeshStandardMaterial({color:0xbfa87c, roughness:0.98}));
+  road.rotation.x = -Math.PI/2; road.rotation.z = -0.34;
+  road.position.set(160, groundY(160,320)+0.25, 320);
+  sceneC.add(road);
+})();
+
+/* ---------- 선로변 풀 (인스턴싱) ---------- */
+(function(){
+  var N = 900;
+  var g = new THREE.ConeGeometry(0.30, 0.75, 4);
+  var m = new THREE.MeshStandardMaterial({color:0x6d8438, roughness:0.98});
+  var im = new THREE.InstancedMesh(g, m, N);
+  var mx=new THREE.Matrix4(), q=new THREE.Quaternion(), pos=new THREE.Vector3(), sc=new THREE.Vector3();
+  for (var i=0;i<N;i++){
+    var side = i%2 ? 1 : -1;
+    var x = side > 0 ? (BAL_W/2 + BAL_CX + 1.2 + Math.random()*7)
+                     : (BAL_CX - BAL_W/2 - 1.2 - Math.random()*7);
+    var z = 880 - Math.random()*1800;
+    var k = 0.35 + Math.random()*0.45;
+    pos.set(x, groundY(x,z)+0.5*k, z);
+    q.setFromEuler(new THREE.Euler((Math.random()-0.5)*0.3, Math.random()*3, (Math.random()-0.5)*0.3));
+    sc.set(k, k, k);
+    mx.compose(pos, q, sc); im.setMatrixAt(i, mx);
+  }
+  im.instanceMatrix.needsUpdate = true;
+  sceneC.add(im);
+})();
+
+/* ---------- 신호기 ---------- */
+(function(){
+  var mastM = new THREE.MeshStandardMaterial({color:0x6a6860, roughness:0.75});
+  var mast = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 6.4, 8), mastM);
+  mast.position.set(13.4, 3.2, -128); sceneC.add(mast);
+  var head = new THREE.Mesh(new THREE.BoxGeometry(0.72, 2.1, 0.5),
+    new THREE.MeshStandardMaterial({color:0x2b2f34, roughness:0.7}));
+  head.position.set(13.4, 6.9, -128); sceneC.add(head);
+  [[0.62,0x1d2a1d],[0.0,0x2a2a1d],[-0.62,0x2fd45f]].forEach(function(l){
+    var lens = new THREE.Mesh(new THREE.CircleGeometry(0.20, 12),
+      new THREE.MeshBasicMaterial({color:l[1]}));
+    lens.position.set(13.13, 6.9+l[0], -128);
+    lens.rotation.y = -Math.PI/2;
+    sceneC.add(lens);
+  });
+  var halo = new THREE.Sprite(new THREE.SpriteMaterial({map:softT, color:0x2fd45f,
+    transparent:true, opacity:0.5, blending:THREE.AdditiveBlending, depthWrite:false}));
+  halo.scale.set(2.0, 2.0, 1);
+  halo.position.set(13.0, 6.28, -128);
+  sceneC.add(halo);
+})();
+
+/* ---------- 황금빛 공중 먼지 (병주 샷에서 옆으로 흐른다) ---------- */
+var MOTE_N = 520;
+var motePos = new Float32Array(MOTE_N*3);
+for (var mi=0; mi<MOTE_N; mi++){
+  motePos[mi*3]   = -36 + Math.random()*86;
+  motePos[mi*3+1] = 1.8 + Math.random()*15;
+  motePos[mi*3+2] = 880 - Math.random()*1300;
+}
+var moteGeo = new THREE.BufferGeometry();
+moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+var motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({
+  map:softT, size:0.11, color:0xfff0c4, transparent:true, opacity:0.42,
+  depthWrite:false, blending:THREE.AdditiveBlending, sizeAttenuation:true
+}));
+sceneC.add(motes);
+
+/* ---------- 고속열차 ---------- */
+/* 객실 창 띠 — 검은 판 하나가 아니라 창과 기둥이 번갈아 나오도록 그림을 그려 붙인다 */
+function trainWinTex(){
+  var W=1024, H=128, c=cnv(W,H), x=c.getContext('2d');
+  x.fillStyle='#eceff3'; x.fillRect(0,0,W,H);          // 창 사이 기둥(필러)
+  var n=9, cell=W/n, pad=cell*0.15, r=18;
+  for (var i=0;i<n;i++){
+    var x0 = i*cell + pad, w = cell - pad*2;
+    x.fillStyle = '#0f141a';
+    x.beginPath();
+    x.moveTo(x0+r, 12);            x.lineTo(x0+w-r, 12);
+    x.quadraticCurveTo(x0+w, 12, x0+w, 12+r);
+    x.lineTo(x0+w, H-12-r);        x.quadraticCurveTo(x0+w, H-12, x0+w-r, H-12);
+    x.lineTo(x0+r, H-12);          x.quadraticCurveTo(x0, H-12, x0, H-12-r);
+    x.lineTo(x0, 12+r);            x.quadraticCurveTo(x0, 12, x0+r, 12);
+    x.closePath(); x.fill();
+    // 창 아래쪽 옅은 반사
+    var gr = x.createLinearGradient(0, 12, 0, H-12);
+    gr.addColorStop(0, 'rgba(150,185,215,0.30)');
+    gr.addColorStop(0.45,'rgba(40,55,72,0.05)');
+    gr.addColorStop(1, 'rgba(10,14,20,0)');
+    x.fillStyle = gr; x.fill();
+  }
+  var t = new THREE.CanvasTexture(c);
+  t.encoding = THREE.sRGBEncoding;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+function roundedRectShape(w, h, r){
+  var s = new THREE.Shape();
+  s.moveTo(-w/2+r, -h/2);
+  s.lineTo(w/2-r, -h/2); s.quadraticCurveTo(w/2, -h/2, w/2, -h/2+r);
+  s.lineTo(w/2, h/2-r);  s.quadraticCurveTo(w/2, h/2, w/2-r, h/2);
+  s.lineTo(-w/2+r, h/2); s.quadraticCurveTo(-w/2, h/2, -w/2, h/2-r);
+  s.lineTo(-w/2, -h/2+r);s.quadraticCurveTo(-w/2, -h/2, -w/2+r, -h/2);
+  return s;
+}
+function makeTrain(){
+  var g = new THREE.Group();
+  /* 프레차로사 1000(ETR 400) 배색 — 흰 차체 · 붉은 노즈 · 하부 레드 밴드 */
+  var body  = new THREE.MeshStandardMaterial({color:0xeff2f5, roughness:0.26, metalness:0.18});
+  var red   = new THREE.MeshStandardMaterial({color:0xC1121C, roughness:0.28, metalness:0.16});
+  var redD  = new THREE.MeshStandardMaterial({color:0xd7dde3, roughness:0.34});
+  var glassM= new THREE.MeshStandardMaterial({color:0x14181f, roughness:0.09, metalness:0.74});
+  var silver= new THREE.MeshStandardMaterial({color:0xb9c0c7, roughness:0.42, metalness:0.30});
+  var roofM = new THREE.MeshStandardMaterial({color:0x9aa3ab, roughness:0.55});
+  var dark  = new THREE.MeshStandardMaterial({color:0x1b2129, roughness:0.7});
+  var truck = new THREE.MeshStandardMaterial({color:0x33393f, roughness:0.62, metalness:0.42});
+  var winM  = new THREE.MeshStandardMaterial({map:trainWinTex(), roughness:0.16, metalness:0.45});
+  var CARL = 25, W = 3.55, H = 3.40;      // 폭을 넓히고 높이를 낮춰 정면에서 육중하게 보이도록
+  var bodyGeo = new THREE.ExtrudeGeometry(roundedRectShape(W, H, 0.70),
+    {depth:CARL, bevelEnabled:false, curveSegments:10});
+  bodyGeo.translate(0, 0, -CARL/2);
+
+  for (var c=0;c<4;c++){
+    var car = new THREE.Group();
+    var shell = new THREE.Mesh(bodyGeo, body);
+    shell.castShadow = true;
+    car.add(shell);
+    // 지붕 (회색)
+    var roof = new THREE.Mesh(new THREE.BoxGeometry(W*0.74, 0.14, CARL*0.97), roofM);
+    roof.position.set(0, H/2 - 0.05, 0);
+    car.add(roof);
+    [-1,1].forEach(function(sd){
+      // 안트라사이트 창 띠 (창 + 기둥이 그려진 텍스처)
+      var wb = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.12, CARL*0.86), winM);
+      wb.position.set(sd*(W/2+0.01), 0.60, 0);
+      car.add(wb);
+      // 창 띠 위·아래 은색 몰딩
+      [0.60, -0.60].forEach(function(dy){
+        var ml = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, CARL*0.86), silver);
+        ml.position.set(sd*(W/2+0.026), 0.60 + dy, 0);
+        car.add(ml);
+      });
+      // 하부 레드 밴드 (프레차로사 특징)
+      var rb = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.40, CARL*0.95), red);
+      rb.position.set(sd*(W/2+0.015), -1.18, 0);
+      car.add(rb);
+      // 그 위 가는 은색 선
+      var st = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, CARL*0.95), silver);
+      st.position.set(sd*(W/2+0.022), -0.92, 0);
+      car.add(st);
+    });
+    // 지붕 (팬터그래프 차 / 공조 장비 차)
+    if (c===1 || c===3){
+      var pg = new THREE.Group();
+      var pbase = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.16, 1.5), dark);
+      pbase.position.set(0, H/2+0.10, 0); pg.add(pbase);
+      var pa = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 2.5), dark);
+      pa.rotation.x = -0.52; pa.position.set(0, H/2+0.75, -0.1); pg.add(pa);
+      var pa2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 1.5), dark);
+      pa2.rotation.x = 0.62; pa2.position.set(0, H/2+0.52, 0.72); pg.add(pa2);
+      var pb = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.07, 0.11), silver);
+      pb.position.set(0, H/2+1.34, 0.42); pg.add(pb);
+      car.add(pg);
+    } else {
+      [-CARL*0.22, CARL*0.16].forEach(function(az){
+        var ac = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.34, 2.6), dark);
+        ac.position.set(0, H/2+0.16, az);
+        car.add(ac);
+      });
+    }
+    // 승강문
+    [-1,1].forEach(function(sd){
+      [-CARL*0.40, CARL*0.40].forEach(function(dz){
+        var dr = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.0, 1.15), redD);
+        dr.position.set(sd*(W/2+0.016), -0.35, dz);
+        car.add(dr);
+        var dt2 = new THREE.Mesh(new THREE.BoxGeometry(0.052, 2.05, 0.09), red);
+        dt2.position.set(sd*(W/2+0.020), -0.35, dz + 0.62);
+        car.add(dt2);
+        var dg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.85, 0.95), glassM);
+        dg.position.set(sd*(W/2+0.025), 0.55, dz);
+        car.add(dg);
+      });
+    });
+    // 관통 통로 (차량 사이 주름막)
+    if (c > 0){
+      var gw = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.9, 12),
+        new THREE.MeshStandardMaterial({color:0x14181e, roughness:0.9}));
+      gw.rotation.x = Math.PI/2;
+      gw.position.set(0, 0.1, CARL/2 + 0.3);
+      car.add(gw);
+    }
+    // 대차 (차대 · 브레이크 디스크 · 축상까지)
+    [-CARL*0.34, CARL*0.34].forEach(function(bz){
+      var bg = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.62, 3.2), dark);
+      bg.position.set(0, -H/2 - 0.15, bz);
+      car.add(bg);
+      // 대차 측면 프레임
+      [-1,1].forEach(function(sd){
+        var sf = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.50, 3.5), truck);
+        sf.position.set(sd*1.30, -H/2 - 0.30, bz);
+        car.add(sf);
+        // 축상 (차축 끝 상자)
+        [-1.10, 1.10].forEach(function(wz){
+          var ab = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.34, 0.42), truck);
+          ab.position.set(sd*1.34, -H/2 - 0.36, bz + wz);
+          car.add(ab);
+        });
+        // 배장기 겸 차체 하부 스커트
+        var sk = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.55, CARL*0.60), redD);
+        sk.position.set(sd*(W/2 - 0.10), -H/2 - 0.22, 0);
+        car.add(sk);
+      });
+      [-1,1].forEach(function(sd){
+        [-1.10, 1.10].forEach(function(wz){
+          var wl = new THREE.Mesh(new THREE.CylinderGeometry(0.52,0.52,0.16,16), silver);
+          wl.rotation.z = Math.PI/2;
+          wl.position.set(sd*1.16, -H/2-0.40, bz+wz);
+          car.add(wl);
+          // 브레이크 디스크 (바퀴 안쪽)
+          var bd = new THREE.Mesh(new THREE.CylinderGeometry(0.40,0.40,0.08,16), truck);
+          bd.rotation.z = Math.PI/2;
+          bd.position.set(sd*0.94, -H/2-0.40, bz+wz);
+          car.add(bd);
+        });
+        // 견인 전동기 케이스
+        var mo = new THREE.Mesh(new THREE.CylinderGeometry(0.30,0.30,0.9,10), truck);
+        mo.rotation.z = Math.PI/2;
+        mo.position.set(sd*0.55, -H/2-0.30, bz);
+        car.add(mo);
+      });
+    });
+    // 차량 하부 기기함 (변압기·인버터)
+    [-CARL*0.10, CARL*0.14].forEach(function(uz){
+      var ub = new THREE.Mesh(new THREE.BoxGeometry(W*0.80, 0.62, CARL*0.20), truck);
+      ub.position.set(0, -H/2 - 0.28, uz);
+      car.add(ub);
+    });
+    car.position.z = -c*(CARL + 0.6);
+    g.add(car);
+  }
+
+  /* ---------- 선두부 (카메라를 향하는 쪽) ----------
+     길고 낮은 유선형 노즈. 부착물(전조등·스커트)이 노즈 밖으로 튀어나오지 않도록
+     노즈 표면의 반폭·반높이를 함수로 구해서 그 안쪽에 앉힌다. */
+  var NL = 7.6;                       // 노즈 길이
+  var NZ = CARL/2;                    // 노즈가 시작하는 z (차체 앞면)
+  var NY = -0.34;                     // 노즈 중심 높이 (차체보다 살짝 낮게)
+  var NHW = W/2*0.99, NHH = H/2*0.90; // 노즈 뿌리의 반폭 · 반높이
+  function nk(dz){ var k = Math.min(1, Math.max(0, dz/NL)); return Math.sqrt(Math.max(0, 1 - k*k)); }
+
+  /* 노즈는 탄두형 회전체 하나를 "가로 각도(φ)" 로 잘라 위=빨강 / 아래=흰색 / 경계=은색
+     세 조각으로 나눈다. rotation.x=90° 이므로 φ≈90° 방향이 화면 아래쪽이 된다. */
+  function noseShell(phi0, phiLen, mat, seg, shrink){
+    var m = new THREE.Mesh(
+      new THREE.SphereGeometry(1.0, seg||34, 22, phi0, phiLen, 0, Math.PI*0.5), mat);
+    var k = shrink || 1;
+    m.scale.set(NHW*k, NL*k, NHH*k);
+    m.rotation.x = Math.PI/2;
+    m.position.set(0, NY, NZ);
+    return m;
+  }
+  var nose = noseShell(Math.PI*0.70, Math.PI*1.60, red);      // 윗면 (빨강)
+  nose.castShadow = true;
+  g.add(nose);
+  g.add(noseShell(Math.PI*0.30, Math.PI*0.40, body, 20));      // 아랫배 (흰색)
+  g.add(noseShell(Math.PI*0.278, Math.PI*0.030, silver, 8, 1.004));  // 경계 은색 띠
+  g.add(noseShell(Math.PI*0.692, Math.PI*0.030, silver, 8, 1.004));
+
+  /* 운전실 — 노즈 등 위에 얹힌 검은 캐노피 (윗반쪽만 쓴다) */
+  var canopy = new THREE.Mesh(
+    new THREE.SphereGeometry(1.0, 24, 14, Math.PI, Math.PI, 0, Math.PI*0.5), glassM);
+  canopy.scale.set(NHW*0.86, 3.6, NHH*0.66);
+  canopy.rotation.x = Math.PI/2;
+  canopy.position.set(0, NY + NHH*0.30, NZ + 0.9);
+  g.add(canopy);
+  // 와이퍼 2개
+  [-1,1].forEach(function(sd){
+    var wp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.05), dark);
+    wp.rotation.x = -0.34; wp.rotation.y = sd*0.30;
+    wp.position.set(sd*0.62, NY + NHH*0.72, NZ + 3.0);
+    g.add(wp);
+  });
+
+  /* 전조등 — 노즈 표면 안쪽(약 60% 지점)에 좌우로 크게 벌려 앉힌다 */
+  var tail = [];
+  var LDZ = 5.4, lw = NHW*nk(LDZ), lh = NHH*nk(LDZ);
+  [-1, 1].forEach(function(sd){
+    var lx = sd*lw*0.60, ly = NY - lh*0.34;
+    var box = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.40, 0.34), dark);
+    box.position.set(lx, ly, NZ + LDZ);
+    g.add(box);
+    var tl = new THREE.Mesh(new THREE.SphereGeometry(0.20, 10, 8),
+      new THREE.MeshBasicMaterial({color:0xfff4dc}));
+    tl.position.set(lx, ly, NZ + LDZ + 0.16);
+    g.add(tl); tail.push(tl);
+    var halo = new THREE.Sprite(new THREE.SpriteMaterial({map:softT, color:0xfff0cc,
+      transparent:true, opacity:0.75, blending:THREE.AdditiveBlending, depthWrite:false}));
+    halo.scale.set(3.6, 3.6, 1);
+    halo.position.set(lx, ly, NZ + LDZ + 0.5);
+    g.add(halo); tail.push(halo);
+    // 보조 표지등 (붉은색)
+    var mk = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 6),
+      new THREE.MeshBasicMaterial({color:0xff5a3c}));
+    mk.position.set(sd*lw*0.42, NY - lh*0.74, NZ + LDZ + 0.05);
+    g.add(mk);
+  });
+  var topL = new THREE.Sprite(new THREE.SpriteMaterial({map:softT, color:0xfff0cc,
+    transparent:true, opacity:0.55, blending:THREE.AdditiveBlending, depthWrite:false}));
+  topL.scale.set(2.2, 2.2, 1);
+  topL.position.set(0, NY + NHH*nk(4.6)*0.85, NZ + 4.6);
+  g.add(topL); tail.push(topL);
+
+  /* 배장기(스노플라우) · 연결기 덮개 — 레일 바로 위, 노즈 아래로 살짝 드러난다 */
+  var plough = new THREE.Mesh(new THREE.BoxGeometry(W*0.80, 0.70, 1.0), dark);
+  plough.rotation.x = 0.40;
+  plough.position.set(0, -H/2 - 0.30, NZ + 1.6);
+  g.add(plough);
+  var cplDoor = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.80, 0.16), red);
+  cplDoor.position.set(0, NY - NHH*nk(6.9)*0.30, NZ + 6.9);
+  g.add(cplDoor);
+  g.userData.tail = tail;
+  return g;
+}
+var train = makeTrain();
+train.traverse(function(o){
+  if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; }
+});
+train.position.set(0, 2.05, TRAIN_Z0);
+sceneC.add(train);
+
+// 열차가 지나갈 때의 먼지 · 흔들림용 스프라이트
+var dustSprites = [];
+for (var di=0; di<14; di++){
+  var ds = new THREE.Sprite(new THREE.SpriteMaterial({map:cloudT, color:0xd8cfa8,
+    transparent:true, opacity:0, depthWrite:false}));
+  ds.scale.set(9+Math.random()*10, 5+Math.random()*6, 1);
+  sceneC.add(ds);
+  dustSprites.push(ds);
+}
+/* ============================================================
+   8. 카메라 무브 (키프레임 보간)
+   ============================================================ */
+function ease(x){ return x<0.5 ? 4*x*x*x : 1-Math.pow(-2*x+2,3)/2; }
+function smooth(x){ return x*x*(3-2*x); }
+var _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
+
+/* 카메라 경로 — 키프레임을 지나는 하나의 연속 곡선(Catmull-Rom).
+   구간마다 이징을 걸면 키프레임에서 속도가 0이 되어 툭툭 끊겨 보이므로,
+   전체를 한 곡선으로 만들고 시간에 선형으로 대응시킨다. */
+var _fv = new THREE.Vector3();
+function makePath(kfs){
+  var P = [], L = [], F = [], i;
+  for (i=0;i<kfs.length;i++){
+    P.push(new THREE.Vector3(kfs[i].p[0], kfs[i].p[1], kfs[i].p[2]));
+    F.push(new THREE.Vector3(kfs[i].fov, 0, 0));
+    if (kfs[i].l) L.push(new THREE.Vector3(kfs[i].l[0], kfs[i].l[1], kfs[i].l[2]));
+  }
+  var cp = new THREE.CatmullRomCurve3(P, false, 'centripetal', 0.5);
+  cp.arcLengthDivisions = 800;      // 호길이 기준으로 이동하도록 정밀 LUT
+  return {
+    t0: kfs[0].t, t1: kfs[kfs.length-1].t, cp: cp,
+    cl: L.length ? new THREE.CatmullRomCurve3(L, false, 'catmullrom', 0.5) : null,
+    cf: new THREE.CatmullRomCurve3(F, false, 'catmullrom', 0.5)
+  };
+}
+function camPath(cam, path, t, target){
+  var u = Math.max(0, Math.min(1, (t - path.t0) / (path.t1 - path.t0)));
+  // 전체에 걸친 완만한 가속 하나만 적용 (구간 경계에서 속도가 튀지 않는다)
+  var ue = Math.min(1, u * (0.68 + 0.32*u));
+  path.cp.getPointAt(ue, cam.position);        // 호길이 기준 → 속도가 균일하게 흐른다
+  var f = path.cf.getPoint(ue, _fv).x;
+  if (Math.abs(cam.fov - f) > 0.0004){ cam.fov = f; cam.updateProjectionMatrix(); }
+  if (target){ cam.lookAt(target); }
+  else { path.cl.getPoint(ue, _v); cam.lookAt(_v); }
+}
+function shake(cam, amp, t){
+  if (reduced || SHAKE <= 0 || amp <= 0) return;
+  var a = amp * SHAKE;
+  // 낮은 진동수 2겹만 사용 — 지터가 아니라 "숨쉬는" 핸드헬드 느낌
+  cam.position.x += Math.sin(t*2.3)*a + Math.sin(t*5.9)*a*0.35;
+  cam.position.y += Math.cos(t*1.9)*a*0.7 + Math.sin(t*4.7)*a*0.25;
+}
+
+/* 배는 실제 속도로 천천히 나아가고, 카메라가 625m → 237m 로 밀고 들어간다.
+   마지막은 선수 바로 옆 낮은 위치 — 뱃머리가 화면 높이의 65%를 차지하며 솟아오른다 */
+var KF_A = [
+  {t:0.00, p:[190, 34, 540], fov:34, l:[0, 30, -50]},
+  {t:0.83, p:[130, 23, 391], fov:38, l:[0, 29, -38]},
+  {t:1.67, p:[ 87, 15, 284], fov:43, l:[0, 27,  10]},
+  {t:2.50, p:[ 55,  9, 205], fov:48, l:[0, 24,  55]}
+];
+var KF_B = [
+  {t:2.500, p:[36,  3.0,  20], fov:40},
+  {t:4.033, p:[31,  4.6, 175], fov:42},
+  {t:5.567, p:[24, 14.0, 320], fov:44},
+  {t:7.100, p:[11, 52.0, 530], fov:48}
+];
+var PATH_A = makePath(KF_A), PATH_B = makePath(KF_B);
+/* 철도 장면 = ① 정면 접근(열차가 카메라로 달려와 통과) → ② 드론샷
+   아래 값만 만지면 연출이 바뀝니다 */
+var TRAIN_V  = 88;      // 주행 속도 (m/s · 88 ≈ 317km/h) — 열차는 +z 방향으로 달린다
+var TRAIN_Z0 = -186;    // 장면 시작 시점의 열차 위치 (카메라에서 228m 앞)
+var PASS_T   = 2.95;    // 이 시각에 드론샷으로 컷
+var DRONE_END= 4.70;    // 이 시각에 해안 피날레로 컷 (열차는 2.79초에 카메라를 지난다)
+var CAM1     = [5.8, 1.70, 60];   // 정면 접근 샷 카메라 (복선 도상 바깥 어깨, 낮게)
+
+/* ============================================================
+   9. 장면별 업데이트
+   ============================================================ */
+var shipBobT = 0;
+function updateA(t, dt){
+  var u = Math.max(0, Math.min(1, t / T.s2));
+  var z = -55 + 30*Math.pow(u, 0.92);      // 실제 크루즈선 속도(약 22노트)로 전진
+  ship.position.z = z;
+  shipBobT += dt;
+  ship.rotation.x = Math.sin(shipBobT*0.62)*0.010;
+  ship.rotation.z = Math.sin(shipBobT*0.47+1.1)*0.014;
+  ship.rotation.y = Math.sin(shipBobT*0.31+0.4)*0.006;   // 아주 느린 요잉
+  ship.position.y = SHIP_LIFT + Math.sin(shipBobT*0.62)*1.2;
+
+  sunLightA.position.set(ship.position.x + SUN_A.x*2200, SUN_A.y*2200, ship.position.z + SUN_A.z*2200);
+  sunLightA.target.position.set(ship.position.x, 20, ship.position.z);
+  sunLightA.target.updateMatrixWorld();
+
+  oceanU.uT.value += dt;
+  oceanU.uCDrift.value += dt*0.030;
+  skyA.userData.u.uCDrift.value = oceanU.uCDrift.value;
+
+  for (var b=0; b<birds.length; b++){
+    var bu = birds[b].userData;
+    bu.x += bu.vx*dt;
+    if (bu.x > 620) bu.x = -620; else if (bu.x < -620) bu.x = 620;
+    birds[b].position.set(bu.x, bu.y + Math.sin(t*0.7 + bu.ph)*5.0, bu.z);
+    var flap = 0.45 + 0.55*Math.abs(Math.sin(t*5.2 + bu.ph));
+    birds[b].scale.set(bu.s, bu.s*0.5*flap, 1);
+  }
+  stackHaze.material.opacity = 0.16 + 0.07*Math.sin(t*1.3);
+  stackHaze.scale.set(46 + Math.sin(t*0.9)*7, 26, 1);
+  oceanU.uShipXZ.value.set(ship.position.x, ship.position.z);
+  oceanU.uFoam.value = 0.35 + 0.65*u;
+
+  camPath(camA, PATH_A, t);
+  shake(camA, 4.2 + (t>1.5 && t<3.4 ? 2.6 : 0), t);
+  oceanU.uCam.value.copy(camA.position);
+  if (!reduced) updateSpray(dt);
+  spray.material.opacity = 0.34 + 0.28*u;
+  for (var mI=0; mI<bowMist.length; mI++){
+    var ph = bowMist[mI].userData.ph;
+    var base = mI < 9 ? 0.26 : 0.13;
+    bowMist[mI].material.opacity = base * (0.55 + 0.45*Math.sin(t*1.9 + ph)) * (0.5 + 0.5*u);
+    var sc = 1.0 + 0.12*Math.sin(t*1.3 + ph*1.7);
+    bowMist[mI].scale.x = bowMist[mI].scale.y * 1.92 * sc;
+  }
+}
+
+var beaconT = 0;
+function updateB(t, dt){
+  var u = Math.max(0, Math.min(1, (t - T.s2) / (T.s3 - T.s2)));
+  var z = -560 + 1560*Math.pow(u, 1.52);
+  var u0 = 0.34;
+  var climb = u > u0 ? Math.pow((u-u0)/(1-u0), 1.85) : 0;
+  var y = 3.6 + 148*climb;
+  plane.position.set(0, y, z);
+  var pitch = u > u0 ? Math.min(0.235, (u-u0)/0.22*0.235) : 0;
+  plane.rotation.x = -pitch;
+  plane.rotation.z = Math.sin(u*7.0)*0.018*(1-climb);
+
+  // 787 특유의 날개 휨 — 지상에서는 살짝 처지고, 양력을 받으면 위로 크게 휜다
+  var wr = plane.userData.wings;
+  var flex = -0.030 + 0.10*Math.min(1, climb*2.6 + (u > u0 ? 0.22 : 0));
+  for (var wi=0; wi<wr.length; wi++){
+    wr[wi].m.rotation.z = wr[wi].base + wr[wi].sd * flex * wr[wi].k;
+  }
+
+  var g = plane.userData.gear;
+  var gu = Math.max(0, Math.min(1, (u - u0 - 0.08)/0.18));
+  g.position.y = -gu*3.4;
+  g.visible = gu < 0.98;
+  g.scale.setScalar(1 - gu*0.35);
+
+  beaconT += dt;
+  plane.userData.beacon.material.color.setScalar(Math.sin(beaconT*7.5) > 0.4 ? 1 : 0.12);
+  skyB.userData.u.uCDrift.value += dt*0.022;
+  var strobeOn = (beaconT % 1.05) < 0.055 || ((beaconT % 1.05) > 0.16 && (beaconT % 1.05) < 0.215);
+  var sArr = plane.userData.strobes;
+  for (var si2=0; si2<sArr.length; si2++){
+    if (sArr[si2].isSprite) sArr[si2].material.opacity = strobeOn ? 0.95 : 0.0;
+    else sArr[si2].material.color.setScalar(strobeOn ? 1.0 : 0.06);
+  }
+
+  sunLightB.position.set(plane.position.x - 300, 215, plane.position.z - 420);
+  sunLightB.target.position.copy(plane.position);
+  sunLightB.target.updateMatrixWorld();
+
+  heat.position.set(0, y-3.0, z-15);
+  heat.material.opacity = (0.30 + 0.35*Math.sin(t*22))*(1-climb)*0.8;
+  heat.scale.set(38 + Math.sin(t*17)*6, 15, 1);
+
+  // 활주로 등화는 멀어지면 사라진다
+  var lo = 1 - climb;
+  for (var i=0;i<lightsB.length;i++) lightsB[i].visible = lo > 0.25;
+
+  camPath(camB, PATH_B, t, _v2.set(plane.position.x, plane.position.y + 2 + climb*10, plane.position.z));
+  shake(camB, 1.6 + 3.2*(1-climb)*(u>0.05?1:0), t);
+
+  for (var n=0;n<nearClouds.length;n++){
+    nearClouds[n].material.opacity = Math.max(0, (u-0.62)/0.38) * 0.55;
+  }
+  for (var c=0;c<cloudsB.length;c++){
+    cloudsB[c].position.z += dt*12;
+  }
+}
+
+var _sp = new THREE.Vector3(), _st = new THREE.Vector3();
+var _tp = new THREE.Vector3(), _tt = new THREE.Vector3();
+
+var _dp = new THREE.Vector3(), _dt2 = new THREE.Vector3();
+
+var _cp = new THREE.Vector3(), _ct = new THREE.Vector3();
+
+function updateC(t, dt){
+  var tl = Math.max(0, t - T.s3);
+  var dur = T.s4 - T.s3;
+  var coastal = tl >= DRONE_END;
+
+  /* ---------- 열차 위치 ---------- */
+  var z;
+  if (!coastal){
+    z = TRAIN_Z0 + TRAIN_V * tl;                       // 본선 (z축)
+    train.position.set(0, 2.05, z);
+    train.rotation.y = 0;
+  } else {
+    // 해안선 위 진행 거리. 카메라가 열차와 함께 움직이므로 속도감은 배경이 만든다 —
+    // 실제 속도로 달리면 4.6초 만에 곶(헤드랜드)까지 가버려서, 경치 좋은 구간에 머물도록 늦춘다
+    var s2 = -175 + 46 * (tl - DRONE_END);
+    z = CT_O.z + CT_D.z * s2;
+    train.position.set(CT_O.x + CT_D.x * s2, CT_O.y + 2.05, z);
+    train.rotation.y = CT_YAW;
+  }
+  train.position.y += Math.sin(t*11.3)*0.024 + Math.sin(t*6.1)*0.014;
+  train.rotation.z = Math.sin(t*4.7)*0.0038;
+  train.rotation.x = Math.sin(t*3.1)*0.0022;
+
+  var hl = train.userData.tail;
+  for (var i=0;i<hl.length;i++){
+    if (hl[i].isSprite) hl[i].material.opacity = 0.70 + 0.12*Math.sin(t*9.0);
+  }
+
+  skyC.userData.u.uCDrift.value += dt*0.016;
+  seaU.uT.value += dt;
+  seaU.uCam.value.copy(camC.position);
+
+  if (tl < PASS_T){
+    /* ---------- ① 정면 접근 샷 ---------- */
+    var k = tl / PASS_T;
+    camC.position.set(CAM1[0], CAM1[1] + k*0.30, CAM1[2]);
+    _v.set(0.0, 2.0 + k*0.5, Math.min(z + 21.1, CAM1[2] - 6));
+    camC.lookAt(_v);
+    var fov1 = 32 + 21*Math.pow(k, 1.5);
+    if (Math.abs(camC.fov - fov1) > 0.001){ camC.fov = fov1; camC.updateProjectionMatrix(); }
+    shake(camC, 0.30 + 1.6*Math.pow(k, 3.0), t);
+
+  } else if (!coastal){
+    /* ---------- ② 병주 드론샷 — 언덕을 넘지 않고 낮게 나란히 달린다 ----------
+       카메라가 열차 오른쪽 옆·조금 뒤에 붙어 같은 속도로 따라가며, 고도는 거의 그대로.
+       (예전에는 140m 까지 솟아올라 들판의 기복이 화면을 채웠다) */
+    var e = smooth(Math.min(1, (tl - PASS_T) / (DRONE_END - PASS_T)));
+    // 4량 편성(약 102m)이 통째로 화면에 들어오도록 열차 뒤쪽에서 나란히 난다
+    _dp.set(37 + 15*e, 11.5 + 4.5*e, -98 - 14*e);
+    camC.position.set(train.position.x + _dp.x, _dp.y, z + _dp.z);
+    // 편성 가운데를 보며 수평선을 유지한다
+    _dt2.set(train.position.x - 1.0, 3.4, z - 26 - 14*e);
+    camC.lookAt(_dt2);
+    var fov2 = 44 + 5*e;
+    if (Math.abs(camC.fov - fov2) > 0.001){ camC.fov = fov2; camC.updateProjectionMatrix(); }
+    shake(camC, 1.0 + 0.4*e, t);
+
+  } else {
+    /* ---------- ③ 해안 피날레 — 열차·크루즈·항공기가 한 화면에 ----------
+       바다 위에서 육지 쪽을 비스듬히 본다.
+       화면 아래쪽 = 해안선을 따라 달리는 열차 · 가운데 = 항해하는 크루즈 · 위 = 하늘의 항공기.
+       카메라는 천천히 물러나며 살짝 떠올라 세 요소를 한 프레임에 모은다. */
+    var d3 = Math.min(1, (tl - DRONE_END) / Math.max(0.1, dur - DRONE_END));
+    var e3 = smooth(d3);
+    // 카메라는 열차의 "내륙 쪽 뒤 상공"에 붙어 함께 달리고, 시선은 열차 너머 바다로 향한다
+    var ca = -108 + 34*e3;              // 열차 뒤로 물러난 거리
+    var cb = -134 - 34*e3;              // 내륙 쪽으로 물러난 거리
+    _cp.set(train.position.x + CT_D.x*ca + CT_N.x*cb,
+            66 + 26*e3,
+            train.position.z + CT_D.z*ca + CT_N.z*cb);
+    camC.position.copy(_cp);
+    var ta = 74 + 34*e3, tb = 126 + 56*e3;
+    // 시선을 조금 낮춰 열차를 화면에서 위로 올린다 (하단 자막과 겹치지 않게)
+    _ct.set(train.position.x + CT_D.x*ta + CT_N.x*tb, 5 + 5*e3,
+            train.position.z + CT_D.z*ta + CT_N.z*tb);
+    camC.lookAt(_ct);
+    var fov3 = 54 - 4*e3;          // 넓게 열어 보여 준 뒤 천천히 밀고 들어간다
+    if (Math.abs(camC.fov - fov3) > 0.001){ camC.fov = fov3; camC.updateProjectionMatrix(); }
+    shake(camC, 0.9 + 0.4*e3, t);
+  }
+
+  /* ---------- 열차 뒤로 끌려가는 흙먼지 ---------- */
+  for (var dI=0; dI<dustSprites.length; dI++){
+    var ds = dustSprites[dI];
+    var back = 42 + dI*13;
+    if (coastal){
+      ds.position.set(train.position.x - CT_D.x*back + (dI%2?1:-1)*2.4,
+                      train.position.y - 0.6 + (dI%3)*0.7,
+                      train.position.z - CT_D.z*back);
+    } else {
+      ds.position.set((dI%2?1:-1)*(2.6 + dI*0.42), 1.5 + (dI%3)*0.7, z - back);
+    }
+    ds.material.opacity = 0.17 * (1 - dI/dustSprites.length) * (0.6 + 0.4*Math.sin(t*3+dI));
+    ds.scale.x = 9 + dI*1.2;
+  }
+
+  /* ---------- 바다를 항해하는 크루즈선과 하늘의 항공기 (마지막 컷의 주인공들) ---------- */
+  farCruise.position.x = -430 + t*10.7;
+  farCruise.position.z = 1735 + t*2.4;
+  // 해안 만(灣) 상공을 가로지른다 — 마지막 컷에서 화면 위쪽
+  var jt2 = t - T.s4;
+  farJet.position.set(-120 + jt2*33, 252 + jt2*1.2 + Math.sin(t*0.3)*3, 1880 + jt2*49.8);
+  farJet.rotation.y = 0.585;
+  farJet.rotation.z = 0.05;
+  for (var ji=0; ji<jetTrail.length; ji++){
+    var bk = 42 + ji*62;
+    jetTrail[ji].position.set(farJet.position.x - bk*0.553,
+                              farJet.position.y - 1.4 - ji*0.9,
+                              farJet.position.z - bk*0.833);
+    jetTrail[ji].material.opacity = 0.56 * Math.pow(1 - ji/jetTrail.length, 0.80);
+  }
+
+  sunLightC.position.set(train.position.x + 300, 440, train.position.z - 470);
+  sunLightC.target.position.copy(train.position);
+  sunLightC.target.updateMatrixWorld();
+}
+
+/* ============================================================
+   10. 소리 — 코드로 직접 합성 (외부 음원 · 저작권 불필요)
+   ============================================================ */
+var AC=null, master=null, noiseBuf=null, live=[], muted=false;
+var offlineAudio = false;
+function audioInit(){
+  if (offlineAudio) return true;
+  var Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return false;
+  if (!AC){
+    AC = new Ctx();
+    master = AC.createGain();
+    master.gain.value = muted ? 0 : 0.34;
+    master.connect(AC.destination);
+    var len = AC.sampleRate*2;
+    noiseBuf = AC.createBuffer(1, len, AC.sampleRate);
+    var ch = noiseBuf.getChannelData(0);
+    for (var i=0;i<len;i++) ch[i] = Math.random()*2-1;
+  }
+  if (AC.state === 'suspended') AC.resume();
+  return true;
+}
+function track(n){ live.push(n); return n; }
+function stopAll(){ live.forEach(function(n){ try{n.stop(0);}catch(e){} }); live=[]; }
+function noise(){ var s=AC.createBufferSource(); s.buffer=noiseBuf; s.loop=true; return s; }
+function panner(v){ if(AC.createStereoPanner){var p=AC.createStereoPanner(); p.pan.value=v||0; return p;} return AC.createGain(); }
+
+function sea(t0,t1){
+  var s=noise(), lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=430; lp.Q.value=.6;
+  var g=AC.createGain();
+  g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(.30,t0+1.1);
+  g.gain.setValueAtTime(.30,t1-0.9); g.gain.linearRampToValueAtTime(0,t1);
+  var lfo=AC.createOscillator(); lfo.frequency.value=.17;
+  var lg=AC.createGain(); lg.gain.value=.12; lfo.connect(lg); lg.connect(g.gain);
+  s.connect(lp); lp.connect(g); g.connect(master);
+  s.start(t0); lfo.start(t0); s.stop(t1+.05); lfo.stop(t1+.05); track(s); track(lfo);
+}
+function horn(t0, dur){
+  dur = dur || 3.0;
+  var g=AC.createGain();
+  g.gain.setValueAtTime(.0001,t0); g.gain.exponentialRampToValueAtTime(.55,t0+dur*0.20);
+  g.gain.setValueAtTime(.55,t0+dur*0.55); g.gain.exponentialRampToValueAtTime(.0001,t0+dur);
+  var lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=900;
+  g.connect(lp); lp.connect(master);
+  [65.4,98.0,130.8].forEach(function(f,i){
+    var o=AC.createOscillator(); o.type = i===2?'sine':'sawtooth';
+    o.frequency.value=f*(1+i*0.0015);
+    var og=AC.createGain(); og.gain.value = i===2?.28:(i===0?.6:.42);
+    o.connect(og); og.connect(g); o.start(t0); o.stop(t0+dur+0.1); track(o);
+  });
+}
+function jet(t0,t1,peakAt){
+  var s=noise(), bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=1.1;
+  bp.frequency.setValueAtTime(240,t0);
+  bp.frequency.linearRampToValueAtTime(1900,peakAt);
+  bp.frequency.linearRampToValueAtTime(680,t1);
+  var g=AC.createGain();
+  g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(.30,t0+.9);
+  g.gain.linearRampToValueAtTime(.50,peakAt); g.gain.linearRampToValueAtTime(0,t1);
+  var p=panner(-.5);
+  if(p.pan){p.pan.setValueAtTime(-.5,t0); p.pan.linearRampToValueAtTime(.6,t1);}
+  s.connect(bp); bp.connect(g); g.connect(p); p.connect(master);
+  s.start(t0); s.stop(t1+.05); track(s);
+  var r=noise(), lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=170;
+  var rg=AC.createGain();
+  rg.gain.setValueAtTime(0,t0); rg.gain.linearRampToValueAtTime(.38,peakAt); rg.gain.linearRampToValueAtTime(0,t1);
+  r.connect(lp); lp.connect(rg); rg.connect(master);
+  r.start(t0); r.stop(t1+.05); track(r);
+}
+function flyby(t0){
+  var s=noise(), bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=.8;
+  bp.frequency.setValueAtTime(1500,t0); bp.frequency.exponentialRampToValueAtTime(420,t0+.9);
+  var g=AC.createGain();
+  g.gain.setValueAtTime(.0001,t0); g.gain.linearRampToValueAtTime(.72,t0+.18);
+  g.gain.exponentialRampToValueAtTime(.0001,t0+1.2);
+  var p=panner(-.9);
+  if(p.pan){p.pan.setValueAtTime(-.9,t0); p.pan.linearRampToValueAtTime(.95,t0+.75);}
+  s.connect(bp); bp.connect(g); g.connect(p); p.connect(master);
+  s.start(t0); s.stop(t0+1.3); track(s);
+}
+function clacks(t0,dur,passAt){
+  var t=t0, step=.0875, k=0;
+  passAt = passAt || dur*0.6;
+  while (t < t0+dur){
+    var s=noise(), bp=AC.createBiquadFilter(); bp.type='bandpass';
+    var near = (t-t0) < passAt ? (t-t0)/passAt : 1.0;      // 다가올수록 가깝고 밝게
+    bp.frequency.value = (330 + 470*near) - (k%4)*22; bp.Q.value = 3.4;
+    var g=AC.createGain();
+    var amp = (t-t0) < passAt ? .05 + .25*Math.pow(near, 2.2)
+                              : .075 * Math.max(0, 1 - ((t-t0)-passAt)/(dur-passAt)*0.75);
+    g.gain.setValueAtTime(.0001,t); g.gain.linearRampToValueAtTime(amp,t+.005);
+    g.gain.exponentialRampToValueAtTime(.0001,t+.095);
+    var p=panner((k%2?.22:-.22));
+    s.connect(bp); bp.connect(g); g.connect(p); p.connect(master);
+    s.start(t); s.stop(t+.13); track(s);
+    t += step * (1 + (k%2 ? 0.07 : -0.07));   // 보기 2축 리듬
+    k++;
+  }
+}
+function railBed(t0,t1,passAt){
+  var s=noise(), bp=AC.createBiquadFilter(); bp.type='bandpass';
+  bp.frequency.value=540; bp.Q.value=.5;
+  var g=AC.createGain();
+  g.gain.setValueAtTime(0.02,t0);
+  g.gain.linearRampToValueAtTime(.10, t0+passAt*0.55);
+  g.gain.linearRampToValueAtTime(.38, t0+passAt);      // 통과 순간 최대
+  g.gain.linearRampToValueAtTime(.13, t0+passAt+0.5);  // 드론샷 = 멀리서 들린다
+  g.gain.setValueAtTime(.13,t1-0.5);
+  g.gain.linearRampToValueAtTime(0,t1);
+  var lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=2600;
+  s.connect(bp); bp.connect(lp); lp.connect(g); g.connect(master);
+  s.start(t0); s.stop(t1+.05); track(s);
+}
+function whoosh(t0){
+  var s=noise(), bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=.6;
+  bp.frequency.setValueAtTime(900,t0); bp.frequency.exponentialRampToValueAtTime(180,t0+.7);
+  var g=AC.createGain();
+  g.gain.setValueAtTime(.0001,t0); g.gain.linearRampToValueAtTime(.52,t0+.10);
+  g.gain.exponentialRampToValueAtTime(.0001,t0+.95);
+  s.connect(bp); bp.connect(g); g.connect(master);
+  s.start(t0); s.stop(t0+1.0); track(s);
+}
+function whistle(t0){
+  var g=AC.createGain();
+  g.gain.setValueAtTime(.0001,t0); g.gain.linearRampToValueAtTime(.26,t0+.10);
+  g.gain.setValueAtTime(.26,t0+.5); g.gain.exponentialRampToValueAtTime(.0001,t0+1.4);
+  var bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=900; bp.Q.value=.7;
+  g.connect(bp); bp.connect(master);
+  [523,659,784].forEach(function(f,i){
+    var o=AC.createOscillator(); o.type='triangle';
+    o.frequency.setValueAtTime(f,t0); o.frequency.linearRampToValueAtTime(f*0.90,t0+1.3);
+    var og=AC.createGain(); og.gain.value=[.5,.34,.22][i];
+    o.connect(og); og.connect(g); o.start(t0); o.stop(t0+1.5); track(o);
+  });
+}
+function pad(t0){
+  var g=AC.createGain();
+  g.gain.setValueAtTime(.0001,t0); g.gain.linearRampToValueAtTime(.20,t0+1.1);
+  g.gain.linearRampToValueAtTime(.0001,t0+4.4);
+  var lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=1700;
+  g.connect(lp); lp.connect(master);
+  [174.6, 261.6, 329.6, 392.0, 523.3].forEach(function(f,i){
+    var o=AC.createOscillator(); o.type = i<2?'triangle':'sine';
+    o.frequency.value = f;
+    var og=AC.createGain(); og.gain.value=[.34,.26,.20,.16,.10][i];
+    o.connect(og); og.connect(g); o.start(t0); o.stop(t0+4.6); track(o);
+  });
+}
+function scheduleSound(){
+  if (!audioInit()) return;
+  var t = AC.currentTime + 0.06;
+  var s = function(sec){ return t + sec; };
+  var LB = T.s3 - T.s2;                       // 항공 장면 길이
+  sea(t, s(T.s2 - 0.1));
+  horn(s(T.horn), 1.9);
+  whoosh(s(T.s2 - 0.30));
+  jet(s(T.s2), s(T.s3 - 0.2), s(T.s2 + LB*0.755));
+  flyby(s(T.s2 + LB*0.79));
+  whoosh(s(T.s3 - 0.28));
+  whistle(s(T.s3 + 1.55));                    // 다가오며 울리는 경적
+  clacks(s(T.s3), T.s4 - T.s3 - 0.15, PASS_T);
+  railBed(s(T.s3), s(T.s4 - 0.05), PASS_T);
+  whoosh(s(T.s3 + PASS_T - 0.12));            // 통과 순간
+  whoosh(s(T.s3 + DRONE_END - 0.10));         // 해안 주행 샷으로 컷
+  pad(s(T.s4 - 0.15));
+}
+/* ============================================================
+   11. 자막 · 전환 효과
+   ============================================================ */
+var CAPS = [
+  {t:0.35, d:1.80, txt:'Holland America Line', sub:'크루즈 · 선상 운임'},
+  {t:2.95, d:2.60, txt:'LOT Polish Airlines',  sub:'항공 · 발권 운임'},
+  {t:7.45, d:2.40, txt:'Frecciarossa',          sub:'철도 · 유레일 운임'},
+  {t:12.35, d:3.20, txt:'Air · Cruise · Rail',  sub:'세 가지 운임을 하나의 화면에서'}
+];
+var capOn = -1;
+function updateCaption(t){
+  var want = -1;
+  for (var i=0;i<CAPS.length;i++){
+    if (t >= CAPS[i].t && t < CAPS[i].t + CAPS[i].d) { want = i; break; }
+  }
+  if (want !== capOn){
+    capOn = want;
+    if (want < 0) capEl.classList.remove('on');
+    else {
+      capEl.innerHTML = CAPS[want].txt + '<small>' + CAPS[want].sub + '</small>';
+      capEl.classList.add('on');
+    }
+  }
+}
+function doFlash(){
+  flashEl.classList.remove('go'); void flashEl.offsetWidth; flashEl.classList.add('go');
+}
+
+/* ============================================================
+   12. 재생 제어
+   ============================================================ */
+var playing = false, finished = false, t0 = 0, prev = 0, lastFlash = -1, rafId = 0;
+var autoQual = true, fpsAcc = 0, fpsN = 0;
+var CUTS = [T.s2 - 0.26, T.s3 - 0.22, T.s3 + PASS_T, T.s3 + DRONE_END];
+
+function warmup(){
+  camA.position.set(KF_A[0].p[0],KF_A[0].p[1],KF_A[0].p[2]); camA.lookAt(0,30,-50);
+  camB.position.set(36,3,20); camB.lookAt(0,4,-560);
+  camC.position.set(7.9,3.5,108); camC.lookAt(0.35,2.35,86);
+  try{
+    renderer.compile(sceneA, camA);
+    renderer.compile(sceneB, camB);
+    renderer.compile(sceneC, camC);
+    oceanU.uCam.value.copy(camA.position);
+  }catch(e){}
+  renderer.render(sceneA, camA);
+  loadEl.textContent = '준비 완료 · 클릭하세요';
+}
+
+function frame(now){
+  if (!playing) return;
+  var t = (now - t0)/1000;
+  var dt = Math.min(0.05, Math.max(0.0005, (now - prev)/1000));
+  prev = now;
+
+  // 성능 감시 — 40fps 아래로 떨어지면 자동으로 화질을 낮춘다
+  if (autoQual && QUAL === 1){
+    fpsAcc += dt; fpsN++;
+    if (fpsN >= 24){
+      if (fpsN / fpsAcc < 40){ setQuality(0); autoQual = false; }
+      fpsAcc = 0; fpsN = 0;
+    }
+  }
+
+  updateCaption(t);
+  for (var i=0;i<CUTS.length;i++){
+    if (t >= CUTS[i] && lastFlash < i){ lastFlash = i; doFlash(); }
+  }
+
+  if (t < T.s2){
+    updateA(t, dt);
+    renderer.render(sceneA, camA);
+  } else if (t < T.s3){
+    updateB(t, dt);
+    renderer.render(sceneB, camB);
+  } else if (t < T.s4){
+    updateC(t, dt);
+    renderer.render(sceneC, camC);
+  } else if (!finished){
+    enterFinale();
+  }
+
+  if (t >= TOTAL && !finished) finish();
+  if (playing) rafId = requestAnimationFrame(frame);
+}
+
+function enterFinale(){
+  finished = true;
+  doFlash();
+  s4El.classList.add('on');
+  barsEl.classList.remove('on');
+  capEl.classList.remove('on');
+  // 3D 렌더링 정지 (배터리 · GPU 절약)
+  setTimeout(function(){ playing = false; cancelAnimationFrame(rafId); finish(); }, 60);
+}
+
+function finish(){
+  skipBtn.textContent = '↺ 다시 보기';
+  barFill.style.width = '100%';
+}
+
+function play(){
+  cancelAnimationFrame(rafId);
+  stopAll();
+  finished = false; capOn = -1; lastFlash = -1;
+  s4El.classList.remove('on');
+  capEl.classList.remove('on');
+  barsEl.classList.add('on');
+  bar.classList.add('on');
+  skipBtn.textContent = '건너뛰기 ▸';
+  document.getElementById('note').classList.remove('on');
+
+  // 장면 초기화
+  ship.position.set(0, 0, -1250);
+  plane.position.set(0, 3.6, -560);
+  plane.rotation.set(0,0,0);
+  plane.userData.gear.position.y = 0;
+  plane.userData.gear.visible = true;
+  plane.userData.gear.scale.setScalar(1);
+  train.position.set(0, 2.05, TRAIN_Z0);
+  train.rotation.set(0,0,0);
+  shipBobT = 0;
+
+  barFill.style.transition = 'none'; barFill.style.width = '0%';
+  void barFill.offsetWidth;
+  barFill.style.transition = 'width ' + TOTAL + 's linear';
+  barFill.style.width = '100%';
+
+  scheduleSound();
+  playing = true;
+  t0 = performance.now(); prev = t0;
+  rafId = requestAnimationFrame(frame);
+}
+
+function skip(){
+  if (finished){ play(); return; }
+  playing = false; cancelAnimationFrame(rafId); stopAll();
+  finished = true;
+  s4El.classList.add('on');
+  barsEl.classList.remove('on');
+  capEl.classList.remove('on');
+  barFill.style.transition = 'width .4s ease'; barFill.style.width = '100%';
+  audioInit(); if (AC) pad(AC.currentTime + 0.05);
+  finish();
+}
+
+/* ============================================================
+   13. 조작
+   ============================================================ */
+function begin(){
+  startEl.classList.add('hide');
+  audioInit();
+  setTimeout(play, 140);
+}
+startEl.addEventListener('click', begin);
+startEl.addEventListener('keydown', function(e){
+  if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); begin(); }
+});
+skipBtn.addEventListener('click', skip);
+document.addEventListener('keydown', function(e){ if (e.key === 'Escape') skip(); });
+muteBtn.addEventListener('click', function(){
+  muted = !muted;
+  if (master) master.gain.value = muted ? 0 : 0.34;
+  muteBtn.textContent = muted ? '♪ OFF' : '♪ ON';
+  muteBtn.setAttribute('aria-label', muted ? '소리 켜기' : '소리 끄기');
+});
+function setQuality(q){
+  if (QUAL === q) return;
+  QUAL = q;
+  renderer.shadowMap.enabled = !!QUAL;
+  sunLightB.castShadow = !!QUAL;
+  sunLightC.castShadow = !!QUAL;
+  motes.visible = !!QUAL;
+  spray.visible = !!QUAL;
+  sceneB.traverse(function(o){ if(o.material) o.material.needsUpdate = true; });
+  sceneC.traverse(function(o){ if(o.material) o.material.needsUpdate = true; });
+  qBtn.textContent = QUAL ? '화질 · 높음' : '화질 · 낮음';
+  onResize();
+}
+qBtn.addEventListener('click', function(){ autoQual = false; setQuality(QUAL ? 0 : 1); });
+function goHome(){
+  if (HOME){ location.href = HOME; return; }
+  document.getElementById('note').classList.add('on');
+}
+document.getElementById('enter').addEventListener('click', goHome);
+document.getElementById('fbEnter').addEventListener('click', goHome);
+
+/* 개발·검수용 — 브라우저 주소창 뒤에 아무것도 붙이지 않아도 됩니다.
+   개발자 도구 콘솔에서  __seek(9.5)  처럼 치면 그 시각의 화면을 바로 볼 수 있습니다. */
+window.__seek = function(sec){
+  muted = true; if (master) master.gain.value = 0;
+  cancelAnimationFrame(rafId); stopAll();
+  finished = false; capOn = -1; lastFlash = 99;
+  s4El.classList.remove('on'); capEl.classList.remove('on'); startEl.classList.add('hide');
+  ship.position.set(0, 0, -1250); shipBobT = 0; beaconT = 0;
+  playing = true;
+  t0 = performance.now() - sec*1000; prev = t0;
+  rafId = requestAnimationFrame(frame);
+};
+/* 한 장면을 정지 화면으로 붙잡아 둔다 — __still(12.5) 처럼 쓰면 그 순간에서 멈춘다 */
+window.__still = function(sec){
+  muted = true; if (master) master.gain.value = 0;
+  cancelAnimationFrame(rafId); stopAll();
+  finished = false; capOn = -1; lastFlash = 99;
+  s4El.classList.remove('on'); capEl.classList.remove('on'); startEl.classList.add('hide');
+  ship.position.set(0, 0, -1250); shipBobT = 0; beaconT = 0;
+  playing = true;
+  var now = performance.now();
+  t0 = now - sec*1000; prev = now - 16;
+  frame(now);
+  playing = false; cancelAnimationFrame(rafId);
+};
+
+// 저사양 · 모바일에서는 자동으로 화질을 낮춘다
+if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || (window.devicePixelRatio||1) > 2.4){
+  setQuality(0);
+  autoQual = false;
+}
+
+/* ============================================================
+   14. 영상 렌더 모드  ─ 주소 뒤에 ?render=1 을 붙여 접속
+       · 서브프레임 누적 모션블러
+       · 2배 슈퍼샘플링 후 축소 (계단 현상 제거)
+       · 프레임을 하나씩 저장하므로 렌더가 느려도 손실이 없음
+   ============================================================ */
+var RCFG = {
+  w: 1920, h: 1080,     // 출력 해상도
+  fps: 30,              // 초당 프레임
+  sub: 12,              // 모션블러 서브프레임 수 (많을수록 부드럽고 느림)
+  shutter: 0.62,        // 셔터 개방 비율 (0.5 = 영화의 180도 셔터)
+  ss: 2,                // 슈퍼샘플링 배율
+  format: 'png',        // 'png'(무손실) | 'jpeg'(가벼움)
+  jpegQ: 0.95
+};
+
+if (RENDER_MODE){ (function(){
+  var OW = RCFG.w, OH = RCFG.h;
+  var RW = Math.round(OW*RCFG.ss), RH = Math.round(OH*RCFG.ss);
+  var NFRAMES = Math.round(TOTAL * RCFG.fps);
+  var cancelled = false;
+
+  /* ---------- 화면 구성 ---------- */
+  startEl.classList.add('hide');
+  bar.style.display = 'none';
+  skipBtn.style.display = 'none';
+  qBtn.style.display = 'none';
+  muteBtn.style.display = 'none';
+  document.getElementById('grain').style.display = 'none';
+  document.querySelector('.vignette').style.display = 'none';
+
+  var panel = document.createElement('div');
+  panel.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:80;background:rgba(6,9,14,.92);' +
+    'border-top:1px solid rgba(201,162,39,.4);padding:18px 24px;font-family:var(--kr);' +
+    'font-size:13px;letter-spacing:.05em;color:#e8e2d4;display:flex;align-items:center;gap:18px;flex-wrap:wrap';
+  panel.innerHTML =
+    '<b style="font-family:var(--serif);letter-spacing:.3em;color:#C9A227">영상 렌더</b>' +
+    '<span id="rInfo">' + OW + '×' + OH + ' · ' + RCFG.fps + 'fps · ' + NFRAMES + '프레임 · ' +
+    '모션블러 ' + RCFG.sub + '장 · 슈퍼샘플링 ' + RCFG.ss + '배</span>' +
+    '<button id="rGo" class="btn" style="position:static">▶ 프레임 저장 시작</button>' +
+    '<button id="rMp4" class="btn" style="position:static;border-color:rgba(201,162,39,.7);color:#f0e6cd">★ MP4 바로 저장</button>' +
+    '<button id="rWebm" class="btn" style="position:static">▶ webm 한 파일로</button>' +
+    '<button id="rAudio" class="btn" style="position:static">♪ 사운드 WAV 저장</button>' +
+    '<button id="rStop" class="btn" style="position:static;display:none">■ 중지</button>' +
+    '<span id="rProg" style="color:#9fb0c4"></span>';
+  document.getElementById('app').appendChild(panel);
+  var rProg = panel.querySelector('#rProg'), rStop = panel.querySelector('#rStop');
+
+  /* ---------- 렌더 타깃 · 합성 패스 ---------- */
+  renderer.setPixelRatio(1);
+  renderer.setSize(OW, OH, false);
+  cvs.style.width = '100%'; cvs.style.height = 'calc(100% - 62px)';
+  [camA, camB, camC].forEach(function(c){ c.aspect = OW/OH; c.updateProjectionMatrix(); });
+  renderer.shadowMap.enabled = true;
+  sunLightB.castShadow = true; sunLightC.castShadow = true;
+  sunLightB.shadow.mapSize.set(2048, 2048);
+  sunLightC.shadow.mapSize.set(2048, 2048);
+
+  var hf = renderer.capabilities.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  function mkRT(depth){
+    return new THREE.WebGLRenderTarget(RW, RH, {
+      minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter,
+      format:THREE.RGBAFormat, type:hf, depthBuffer:!!depth, stencilBuffer:false
+    });
+  }
+  var rtFrame = null, rtAcc = null, curSS = 0;
+  function setSS(ss){
+    if (curSS === ss) return;
+    if (rtFrame) rtFrame.dispose();
+    if (rtAcc) rtAcc.dispose();
+    RW = Math.round(OW*ss); RH = Math.round(OH*ss);
+    rtFrame = mkRT(true); rtAcc = mkRT(false);
+    curSS = ss;
+  }
+  setSS(RCFG.ss);
+
+  var QUAD_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  var accMat = new THREE.ShaderMaterial({
+    uniforms:{tSrc:{value:null}, uK:{value:1.0/RCFG.sub}},
+    vertexShader:QUAD_VS,
+    fragmentShader:'uniform sampler2D tSrc; uniform float uK; varying vec2 vUv;' +
+      'void main(){ gl_FragColor = vec4(texture2D(tSrc, vUv).rgb * uK, 1.0); }',
+    blending:THREE.AdditiveBlending, depthTest:false, depthWrite:false
+  });
+  var cmpMat = new THREE.ShaderMaterial({
+    uniforms:{tSrc:{value:null}},
+    vertexShader:QUAD_VS,
+    fragmentShader:'uniform sampler2D tSrc; varying vec2 vUv;' +
+      'vec3 oetf(vec3 c){ return mix(c*12.92, 1.055*pow(max(c,vec3(0.0)), vec3(0.41666)) - 0.055, step(0.0031308, c)); }' +
+      'void main(){ gl_FragColor = vec4(oetf(clamp(texture2D(tSrc, vUv).rgb, 0.0, 1.0)), 1.0); }',
+    depthTest:false, depthWrite:false
+  });
+  var quadCam = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  var quadScene = new THREE.Scene();
+  var quad = new THREE.Mesh(new THREE.PlaneGeometry(2,2), accMat);
+  quad.frustumCulled = false;
+  quadScene.add(quad);
+  function blit(mat, target){
+    quad.material = mat;
+    renderer.setRenderTarget(target);
+    renderer.render(quadScene, quadCam);
+  }
+
+  /* ---------- 오버레이 (DOM 은 캡처되지 않으므로 2D 로 다시 그린다) ---------- */
+  var out = document.createElement('canvas');
+  out.width = OW; out.height = OH;
+  var octx = out.getContext('2d');
+
+  var grainTile = document.createElement('canvas');
+  grainTile.width = grainTile.height = 256;
+  (function(){
+    var g = grainTile.getContext('2d'), im = g.createImageData(256,256), d = im.data;
+    for (var i=0;i<d.length;i+=4){
+      var v = 100 + Math.random()*56;
+      d[i]=d[i+1]=d[i+2]=v; d[i+3]=255;
+    }
+    g.putImageData(im,0,0);
+  })();
+  var grainPat = octx.createPattern(grainTile, 'repeat');
+
+  var vigGrad = octx.createRadialGradient(OW*0.5, OH*0.46, OH*0.30, OW*0.5, OH*0.46, OH*0.95);
+  vigGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  vigGrad.addColorStop(0.62, 'rgba(0,0,0,0.16)');
+  vigGrad.addColorStop(1, 'rgba(0,0,0,0.66)');
+
+  function tracked(ctx, text, cx, y, size, font, em, color, weight, gradFn){
+    ctx.font = (weight || 900) + ' ' + size + 'px ' + font;
+    var sp = size*em, w = 0, i;
+    for (i=0;i<text.length;i++) w += ctx.measureText(text[i]).width + sp;
+    w -= sp;
+    var x = cx - w/2;
+    ctx.fillStyle = gradFn ? gradFn(x, x + w) : color;
+    for (i=0;i<text.length;i++){
+      ctx.fillText(text[i], x, y);
+      x += ctx.measureText(text[i]).width + sp;
+    }
+    return w;
+  }
+  var SERIF = '"Noto Sans KR","Noto Sans","Arial Black",sans-serif';   // 자막·문구 (굵게)
+  var WORD  = 'Georgia,"Times New Roman",serif';                       // TRAQS 워드마크 (기존 서체)
+  var KRF   = '"Noto Sans KR","Malgun Gothic",sans-serif';
+  /* T → S 로 훑고 지나가는 햇빛 그라데이션 */
+  function shineFill(ctx, x0, x1, p){
+    var g = ctx.createLinearGradient(x0 - (x1-x0)*0.10, 0, x1 + (x1-x0)*0.10, 0);
+    var st = [[-1.00,'#0B1F3A'],[-0.26,'#0B1F3A'],[-0.15,'#8a6f27'],[-0.075,'#C9A227'],
+              [0,'#FFF8E2'],[0.075,'#C9A227'],[0.15,'#8a6f27'],[0.26,'#0B1F3A'],[2.00,'#0B1F3A']];
+    var prev = -1;
+    for (var i=0;i<st.length;i++){
+      var o = Math.max(0, Math.min(1, p + st[i][0]));
+      if (o <= prev) o = Math.min(1, prev + 0.0001);
+      prev = o;
+      g.addColorStop(o, st[i][1]);
+    }
+    return g;
+  }
+
+  function capAlpha(c, t){
+    var u = t - c.t;
+    if (u < 0 || u > c.d) return 0;
+    return Math.min(1, Math.min(u/0.45, (c.d-u)/0.45));
+  }
+  function flashAlpha(t){
+    var a = 0;
+    var cuts = CUTS.concat([T.s4 - 0.10]);
+    for (var i=0;i<cuts.length;i++){
+      var u = (t - cuts[i]) / 0.60;
+      if (u >= 0 && u <= 1) a = Math.max(a, u < 0.2 ? (u/0.2)*0.80 : (1-(u-0.2)/0.8)*0.80);
+    }
+    return a;
+  }
+  function drawFinale(ctx, tl){
+    var g = ctx.createLinearGradient(0, 0, OW*0.55, OH);
+    g.addColorStop(0,'#fbf9f4'); g.addColorStop(0.55,'#f1ece1'); g.addColorStop(1,'#e8e2d4');
+    ctx.fillStyle = g; ctx.fillRect(0,0,OW,OH);
+    var a = Math.min(1, Math.max(0, (tl-0.10)/0.75));
+    var lift = (1-a)*OH*0.014;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#C9A227';
+    ctx.fillRect(OW/2 - OH*0.043, OH*0.392 + lift, OH*0.086, Math.max(1, OH*0.0014));
+    // 햇빛 반짝임 — 1.25초에 T 에서 시작해 2.5초에 S 를 지난다
+    var sp2 = (tl - 1.15) / 2.2;
+    var pe = sp2 < 0 ? -1.4 : (sp2 > 1 ? 1.4 : (sp2 < 0.5 ? 2*sp2*sp2 : 1 - Math.pow(-2*sp2+2, 2)/2)*1.5 - 0.25);
+    var glow = (sp2 > 0 && sp2 < 1) ? Math.sin(sp2*Math.PI) : 0;
+    if (glow > 0.01){
+      ctx.shadowColor = 'rgba(255,226,150,' + (0.62*glow).toFixed(3) + ')';
+      ctx.shadowBlur = OH*0.030*glow;
+    }
+    tracked(ctx, 'TRAQS', OW/2 + OH*0.052, OH*0.50 + lift, OH*0.105, WORD, 0.30, null, 400,
+      function(x0, x1){ return shineFill(ctx, x0, x1, pe); });
+    ctx.shadowBlur = 0;
+    tracked(ctx, 'Travel Rate Automation, Quotation & Settlement',
+      OW/2 + OH*0.0026, OH*0.575 + lift, OH*0.0165, SERIF, 0.16, '#8a6f27', 700);
+    tracked(ctx, '항공 · 크루즈 · 철도 통합 운임 데이터 기반 여행사 견적·정산 자동화 플랫폼',
+      OW/2 + OH*0.0004, OH*0.615 + lift, OH*0.0135, KRF, 0.06, '#5f6874', 700);
+    ctx.globalAlpha = 1;
+  }
+  function drawOverlay(t){
+    // 필름 그레인
+    octx.globalCompositeOperation = 'overlay';
+    octx.globalAlpha = 0.055;
+    octx.fillStyle = grainPat;
+    octx.save();
+    octx.translate(-(Math.random()*200|0), -(Math.random()*200|0));
+    octx.fillRect(0, 0, OW+256, OH+256);
+    octx.restore();
+    octx.globalAlpha = 1;
+    octx.globalCompositeOperation = 'source-over';
+
+    if (t < T.s4){
+      // 비네트
+      octx.fillStyle = vigGrad; octx.fillRect(0,0,OW,OH);
+      // 레터박스
+      octx.fillStyle = '#05070c';
+      octx.fillRect(0, 0, OW, OH*0.075);
+      octx.fillRect(0, OH*0.925, OW, OH*0.075);
+      // 자막
+      for (var i=0;i<CAPS.length;i++){
+        var a = capAlpha(CAPS[i], t);
+        if (a <= 0) continue;
+        octx.globalAlpha = a;
+        octx.shadowColor = 'rgba(0,0,0,0.85)'; octx.shadowBlur = OH*0.022;
+        tracked(octx, CAPS[i].txt.toUpperCase(), OW/2 + OH*0.0028, OH*0.845,
+          OH*0.0205, SERIF, 0.34, '#ffffff', 900);
+        tracked(octx, CAPS[i].sub, OW/2 + OH*0.0010, OH*0.884,
+          OH*0.0125, KRF, 0.20, 'rgba(255,255,255,0.76)', 700);
+        octx.shadowBlur = 0;
+        octx.globalAlpha = 1;
+      }
+    }
+    // 전환 섬광
+    var fa = flashAlpha(t);
+    if (fa > 0.001){
+      octx.fillStyle = 'rgba(255,255,255,' + fa.toFixed(3) + ')';
+      octx.fillRect(0,0,OW,OH);
+    }
+  }
+
+  /* ---------- 장면 진행 (결정론적) ---------- */
+  var rPrev = 0;
+  function resetScenes(){
+    rPrev = 0;
+    ship.position.set(0, 0, -1250);
+    plane.position.set(0, 3.6, -560);
+    plane.rotation.set(0,0,0);
+    plane.userData.gear.position.y = 0;
+    plane.userData.gear.visible = true;
+    plane.userData.gear.scale.setScalar(1);
+    train.position.set(0, 2.05, TRAIN_Z0);
+    shipBobT = 0; beaconT = 0;
+    oceanU.uT.value = 0; oceanU.uCDrift.value = 0;
+  }
+  function stepScene(t){
+    var dt = Math.max(0.0002, t - rPrev);
+    rPrev = t;
+    if (t < T.s2){ updateA(t, dt); return [sceneA, camA]; }
+    if (t < T.s3){ updateB(t, dt); return [sceneB, camB]; }
+    if (t < T.s4){ updateC(t, dt); return [sceneC, camC]; }
+    return null;
+  }
+
+  /* ---------- 한 프레임 ---------- */
+  function renderFrame(f, subOverride){
+    var SUB = subOverride || RCFG.sub;
+    var t0 = f / RCFG.fps;
+    var active = null;
+    if (t0 < T.s4){
+      renderer.setRenderTarget(rtAcc);
+      renderer.setClearColor(0x000000, 1);
+      renderer.clear(true, true, true);
+      accMat.uniforms.uK.value = 1.0 / SUB;
+      for (var sIdx=0; sIdx<SUB; sIdx++){
+        var t = t0 + RCFG.shutter * (sIdx + 0.5) / SUB / RCFG.fps;
+        active = stepScene(t);
+        if (!active) break;
+        renderer.setRenderTarget(rtFrame);
+        renderer.clear(true, true, true);
+        renderer.render(active[0], active[1]);
+        accMat.uniforms.tSrc.value = rtFrame.texture;
+        blit(accMat, rtAcc);
+      }
+      cmpMat.uniforms.tSrc.value = rtAcc.texture;
+      blit(cmpMat, null);
+      renderer.setRenderTarget(null);
+      octx.globalCompositeOperation = 'source-over';
+      octx.globalAlpha = 1;
+      octx.filter = 'saturate(1.26) contrast(1.07) brightness(1.02)';   // 화면과 같은 그레이딩
+      octx.drawImage(cvs, 0, 0, OW, OH);
+      octx.filter = 'none';
+    } else {
+      drawFinale(octx, t0 - T.s4);
+    }
+    drawOverlay(t0);
+  }
+
+  /* ---------- 저장 ---------- */
+  function pad5(n){ var s2 = String(n); while (s2.length < 5) s2 = '0' + s2; return s2; }
+  function toBlob(){
+    return new Promise(function(res){
+      out.toBlob(res, RCFG.format === 'png' ? 'image/png' : 'image/jpeg', RCFG.jpegQ);
+    });
+  }
+  function eta(done, total, ms){
+    var per = ms/Math.max(1,done), left = (total-done)*per/1000;
+    return left > 90 ? (left/60).toFixed(1) + '분' : Math.round(left) + '초';
+  }
+
+  async function renderFrames(){
+    if (!window.showDirectoryPicker){
+      alert('이 브라우저는 폴더 저장을 지원하지 않습니다.\nChrome 또는 Edge 를 쓰시거나, "webm 한 파일로" 버튼을 이용해 주세요.');
+      return;
+    }
+    var dir;
+    try { dir = await window.showDirectoryPicker({mode:'readwrite'}); }
+    catch(e){ return; }
+    cancelled = false;
+    rStop.style.display = '';
+    if (document.fonts && document.fonts.ready){
+      rProg.textContent = '서체 불러오는 중…';
+      try { await document.fonts.load('900 100px "Noto Sans KR"'); } catch(e){}
+      try { await document.fonts.ready; } catch(e){}
+    }
+    setSS(RCFG.ss);
+    resetScenes();
+    var ext = RCFG.format === 'png' ? 'png' : 'jpg';
+    var began = performance.now();
+    for (var f=0; f<NFRAMES; f++){
+      if (cancelled) break;
+      renderFrame(f);
+      var blob = await toBlob();
+      var fh = await dir.getFileHandle('frame_' + pad5(f+1) + '.' + ext, {create:true});
+      var w = await fh.createWritable();
+      await w.write(blob); await w.close();
+      rProg.textContent = '프레임 ' + (f+1) + ' / ' + NFRAMES +
+        '  ·  남은 시간 약 ' + eta(f+1, NFRAMES, performance.now()-began);
+      await new Promise(function(r){ setTimeout(r, 0); });
+    }
+    rStop.style.display = 'none';
+    rProg.textContent = cancelled ? '중지했습니다.' :
+      '완료 · ' + NFRAMES + '개 프레임 저장. 이제 ffmpeg 로 mp4 로 합치세요 (안내 문서 참고).';
+  }
+
+  /* ---------- MP4 바로 저장 (브라우저 H.264 인코더 · 실시간 페이싱) ----------
+     프레임을 실제 시간에 맞춰 내보내므로 재생 속도가 정확합니다.
+     화질보다 편의를 우선하는 경로이고, 최고 화질은 위의 '프레임 저장'을 쓰세요. */
+  async function renderMp4(){
+    if (!window.MediaRecorder){ alert('이 브라우저는 녹화를 지원하지 않습니다.'); return; }
+    var cands = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01E', 'video/mp4'];
+    var mime = null, i;
+    for (i=0;i<cands.length;i++){
+      if (MediaRecorder.isTypeSupported(cands[i])){ mime = cands[i]; break; }
+    }
+    var isMp4 = !!mime;
+    if (!mime){
+      mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+    }
+    if (document.fonts && document.fonts.ready){
+      rProg.textContent = '서체 불러오는 중…';
+      try { await document.fonts.load('900 100px "Noto Sans KR"'); } catch(e){}
+      try { await document.fonts.ready; } catch(e){}
+    }
+    cancelled = false;
+    rStop.style.display = '';
+    setSS(1);                       // 실시간을 맞추기 위해 슈퍼샘플링 해제
+    var SUB = 4;                    // 모션블러 4장 (실시간 유지용)
+    resetScenes();
+    // 첫 프레임을 미리 그려 셰이더 컴파일을 끝내둔다
+    renderFrame(0, SUB);
+    await new Promise(function(r){ setTimeout(r, 120); });
+
+    var stream = out.captureStream(RCFG.fps);
+    var rec = new MediaRecorder(stream, {mimeType:mime, videoBitsPerSecond: 24000000});
+    var chunks = [];
+    rec.ondataavailable = function(e){ if (e.data && e.data.size) chunks.push(e.data); };
+    rec.start();
+    resetScenes();
+    var began = performance.now(), late = 0;
+    for (var f=0; f<NFRAMES; f++){
+      if (cancelled) break;
+      renderFrame(f, SUB);
+      var due = began + (f + 1) * 1000 / RCFG.fps;
+      var now = performance.now();
+      if (now < due) await new Promise(function(r){ setTimeout(r, due - now); });
+      else { late++; await new Promise(function(r){ setTimeout(r, 0); }); }
+      if ((f & 7) === 0){
+        rProg.textContent = '녹화 ' + (f+1) + ' / ' + NFRAMES +
+          '  ·  남은 시간 약 ' + Math.max(0, Math.round((NFRAMES-f-1)/RCFG.fps)) + '초' +
+          (late > 8 ? '  (프레임이 밀리고 있습니다 — 다른 창을 닫아 보세요)' : '');
+      }
+    }
+    await new Promise(function(r){ setTimeout(r, 200); });
+    await new Promise(function(r){ rec.onstop = r; rec.stop(); });
+    var blob = new Blob(chunks, {type: isMp4 ? 'video/mp4' : 'video/webm'});
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'TRAQS-intro-' + OW + 'x' + OH + (isMp4 ? '.mp4' : '.webm');
+    a.click();
+    rStop.style.display = 'none';
+    setSS(RCFG.ss);
+    rProg.textContent = isMp4
+      ? ('완료 · MP4 를 내려받았습니다 (' + Math.round(blob.size/1048576) + 'MB' +
+         (late > 8 ? ' · 일부 프레임이 밀렸습니다' : '') + ')')
+      : '이 브라우저는 MP4 녹화를 지원하지 않아 webm 으로 저장했습니다. 안내 문서 5-3 을 참고해 변환하세요.';
+  }
+
+  async function renderWebm(){
+    if (!window.MediaRecorder){ alert('이 브라우저는 녹화를 지원하지 않습니다.'); return; }
+    cancelled = false;
+    rStop.style.display = '';
+    if (document.fonts && document.fonts.ready){
+      try { await document.fonts.load('900 100px "Noto Sans KR"'); } catch(e){}
+      try { await document.fonts.ready; } catch(e){}
+    }
+    resetScenes();
+    var stream = out.captureStream(0);
+    var vtrack = stream.getVideoTracks()[0];
+    var mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ?
+      'video/webm;codecs=vp9' : 'video/webm';
+    var rec = new MediaRecorder(stream, {mimeType:mime, videoBitsPerSecond: 40000000});
+    var chunks = [];
+    rec.ondataavailable = function(e){ if (e.data && e.data.size) chunks.push(e.data); };
+    rec.start();
+    var began = performance.now();
+    for (var f=0; f<NFRAMES; f++){
+      if (cancelled) break;
+      renderFrame(f);
+      if (vtrack.requestFrame) vtrack.requestFrame();
+      rProg.textContent = '프레임 ' + (f+1) + ' / ' + NFRAMES +
+        '  ·  남은 시간 약 ' + eta(f+1, NFRAMES, performance.now()-began);
+      await new Promise(function(r){ setTimeout(r, 8); });
+    }
+    await new Promise(function(r){ rec.onstop = r; rec.stop(); });
+    var blob = new Blob(chunks, {type:'video/webm'});
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'TRAQS-intro-' + OW + 'x' + OH + '.webm';
+    a.click();
+    rStop.style.display = 'none';
+    rProg.textContent = '완료 · webm 을 내려받았습니다. ffmpeg 로 프레임 시각을 맞춰 mp4 로 바꾸세요.';
+  }
+
+  /* ---------- 사운드를 WAV 로 (OfflineAudioContext) ---------- */
+  function wavFromBuffer(buf){
+    var nCh = buf.numberOfChannels, len = buf.length, sr = buf.sampleRate;
+    var data = new DataView(new ArrayBuffer(44 + len*nCh*2));
+    function str(o, s2){ for (var i=0;i<s2.length;i++) data.setUint8(o+i, s2.charCodeAt(i)); }
+    str(0,'RIFF'); data.setUint32(4, 36 + len*nCh*2, true); str(8,'WAVE');
+    str(12,'fmt '); data.setUint32(16, 16, true); data.setUint16(20, 1, true);
+    data.setUint16(22, nCh, true); data.setUint32(24, sr, true);
+    data.setUint32(28, sr*nCh*2, true); data.setUint16(32, nCh*2, true);
+    data.setUint16(34, 16, true); str(36,'data'); data.setUint32(40, len*nCh*2, true);
+    var chs = [], c;
+    for (c=0;c<nCh;c++) chs.push(buf.getChannelData(c));
+    var off = 44;
+    for (var i=0;i<len;i++) for (c=0;c<nCh;c++){
+      var v = Math.max(-1, Math.min(1, chs[c][i]));
+      data.setInt16(off, v < 0 ? v*0x8000 : v*0x7FFF, true);
+      off += 2;
+    }
+    return new Blob([data], {type:'audio/wav'});
+  }
+  async function renderAudio(){
+    var OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OC){ alert('이 브라우저는 오디오 오프라인 렌더를 지원하지 않습니다.'); return; }
+    rProg.textContent = '사운드 렌더 중…';
+    var savedAC = AC, savedMaster = master, savedNoise = noiseBuf, savedLive = live;
+    var ctx = new OC(2, Math.ceil(48000*(TOTAL+1.0)), 48000);
+    AC = ctx;
+    master = ctx.createGain(); master.gain.value = 0.34; master.connect(ctx.destination);
+    var n = ctx.sampleRate*2;
+    noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
+    var ch = noiseBuf.getChannelData(0);
+    for (var i=0;i<n;i++) ch[i] = Math.random()*2 - 1;
+    live = [];
+    offlineAudio = true;
+    scheduleSound();
+    var buf = await ctx.startRendering();
+    offlineAudio = false;
+    AC = savedAC; master = savedMaster; noiseBuf = savedNoise; live = savedLive;
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(wavFromBuffer(buf));
+    a.download = 'TRAQS-intro-sound.wav';
+    a.click();
+    rProg.textContent = '완료 · 사운드 WAV 를 내려받았습니다.';
+  }
+
+  panel.querySelector('#rGo').addEventListener('click', renderFrames);
+  panel.querySelector('#rMp4').addEventListener('click', renderMp4);
+  panel.querySelector('#rWebm').addEventListener('click', renderWebm);
+  panel.querySelector('#rAudio').addEventListener('click', renderAudio);
+  rStop.addEventListener('click', function(){ cancelled = true; });
+
+  window.__TRAQS_RENDER = {renderFrame:renderFrame, resetScenes:resetScenes,
+    NFRAMES:NFRAMES, cfg:RCFG, out:out};
+
+  // 첫 프레임 미리보기
+  resetScenes();
+  renderFrame(0);
+  document.body.appendChild(out);
+  out.style.cssText = 'position:fixed;inset:0;width:100%;height:calc(100% - 62px);' +
+    'object-fit:contain;z-index:5;background:#05070c';
+  cvs.style.visibility = 'hidden';
+})(); }
+
+warmup();
+window.__TRAQS = {play:play, skip:skip, renderer:renderer,
+  scenes:{a:sceneA,b:sceneB,c:sceneC}, cams:{a:camA,b:camB,c:camC},
+  update:{a:updateA,b:updateB,c:updateC}, T:T};
+
+})();
+</script>
+</body>
+</html>
